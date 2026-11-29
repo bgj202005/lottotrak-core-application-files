@@ -727,7 +727,9 @@ class Statistics_m extends MY_Model
 	 */
 	public function db_row($tbl, $row = 0)
 	{	
-		$query = $this->db->query('SELECT * FROM '.$tbl. ' WHERE `extra` <> "0" ORDER BY `draw_date` DESC LIMIT 100');
+		// Secondary sort by id breaks ties when 2+ rows share the same draw_date, so this always
+		// agrees with last_draw_db()'s row choice (see recalc_update()).
+		$query = $this->db->query('SELECT * FROM '.$tbl. ' WHERE `extra` <> "0" ORDER BY `draw_date` DESC, `id` DESC LIMIT 100');
 		
 		switch($row)
 		{

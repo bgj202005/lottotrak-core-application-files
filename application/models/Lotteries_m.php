@@ -535,7 +535,9 @@ class Lotteries_m extends MY_Model
 		if ($this->lotto_table_exists($lottery_name))
 		{
 			// Only select main draws (where extra != 0), excluding bonus/extra draws (extra = 0)
-			$sql = "SELECT * FROM `".$lottery_name."` WHERE `extra` <> '0' AND `draw_date` IN (SELECT MAX(`draw_date`) FROM `".$lottery_name."` WHERE `extra` <> '0') LIMIT 1";
+			// ORDER BY id DESC breaks ties when 2+ rows share the same max draw_date, so this always
+			// agrees with db_row()/last_id() on which row is "the latest draw" (see recalc_update()).
+			$sql = "SELECT * FROM `".$lottery_name."` WHERE `extra` <> '0' AND `draw_date` IN (SELECT MAX(`draw_date`) FROM `".$lottery_name."` WHERE `extra` <> '0') ORDER BY `id` DESC LIMIT 1";
 			$result = $this->db->query($sql);
 			$row = $result->row();
 			return ($result->num_rows() === 1) ? $row : 'nodraws';
@@ -556,7 +558,7 @@ class Lotteries_m extends MY_Model
 		if ($this->lotto_table_exists($lottery_name))
 		{
 			// Only select main draws (where extra != 0), excluding bonus/extra draws (extra = 0)
-			$sql = "SELECT * FROM `".$lottery_name."` WHERE `extra` <> '0' AND `draw_date` IN (SELECT MIN(`draw_date`) FROM `".$lottery_name."` WHERE `extra` <> '0') LIMIT 1";
+			$sql = "SELECT * FROM `".$lottery_name."` WHERE `extra` <> '0' AND `draw_date` IN (SELECT MIN(`draw_date`) FROM `".$lottery_name."` WHERE `extra` <> '0') ORDER BY `id` ASC LIMIT 1";
 			$result = $this->db->query($sql);
 			$row = $result->row();
 			return ($result->num_rows() === 1) ? $row : 'nodraws';
