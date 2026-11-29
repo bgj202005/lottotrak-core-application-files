@@ -3231,6 +3231,10 @@ class Statistics extends Admin_Controller {
 			$strcolds_last = $h_w_c['colds'];
 			$str_dupextra_last = isset($h_w_c['dupextra']) ? $h_w_c['dupextra'] : '';
 			$draw_id_last = $h_w_c['draw_id'];
+			// $prev_draw is read by the shared hwc_h_data block further down (draw_id_last),
+			// which only runs here since the full-recalc/new-init branches below are now
+			// correctly skipped when sliding succeeds.
+			$prev_draw = array('id' => $draw_id_last);
 			
 			$slide_result = $this->statistics_m->hwc_sliding_window($tbl, $id, $drawn, $h_w_c['extra_included'], $h_w_c['extra_draws'], $new_range, $w_start, $c_start, $blnduplicate);
 			
@@ -3308,7 +3312,10 @@ class Statistics extends Admin_Controller {
 		}
 	 }
 	 
-	 // Full recalculation if sliding window wasn't used
+	 // Full recalculation if sliding window wasn't used.
+	 // $use_sliding_window must gate here too - otherwise a successful slide still falls
+	 // through to the new-init "else" below and overwrites the slid values with a
+	 // from-scratch calc using hwc_defaults boundaries instead of the preserved H/W/C split.
 	 if (!$use_sliding_window && !is_null($h_w_c))	// Existing HWC?
 	 {
 		$new_range = $h_w_c['range'];
@@ -3381,8 +3388,11 @@ class Statistics extends Admin_Controller {
 	 	$hwc_history['position_last'] = $this->statistics_m->positions_before_last($tbl, $drawn, $this->data['lottery']->extra_included, $blnduplicate, $h_w_c['hots_last'], $h_w_c['warms_last'], $h_w_c['colds_last'], $hwc_history['position'], intval($this->data['lottery']->minimum_extra_ball), $new_range, $h_w_c['extra_draws']);
 		} // end !$skip_history (full recalc)
 	 }
-	 else 
+	 elseif (is_null($h_w_c))
 	 {
+		 // Brand new lottery - no existing H-W-C row to slide or recalc from.
+		 // This must NOT run when $use_sliding_window succeeded above (that already
+		 // persisted correct values); it only runs when there is truly nothing yet.
 		 // Initialize extra_included and extra_draws from database saved settings instead of hardcoding to 0
 		 // This preserves user preferences from the H-W-C page checkboxes
 		 if(!isset($this->data['lottery']->extra_included)) {
