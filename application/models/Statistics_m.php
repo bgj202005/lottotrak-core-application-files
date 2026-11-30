@@ -5078,6 +5078,9 @@ class Statistics_m extends MY_Model
 	*/
 	public function friends_data_save($data, $exist = FALSE)
 	{
+		// Callers often hardcode $exist=TRUE; re-check the live row so a row deleted by
+		// Clear Data gets re-inserted instead of silently no-op'ing on a 0-row UPDATE.
+		if ($exist && !$this->db->where('lottery_id', $data['lottery_id'])->count_all_results('lottery_friends')) $exist = FALSE;
 		if (!$exist) 
 		{
 			$this->db->set($data);		// Set the query with the key / value pairs
@@ -5104,6 +5107,9 @@ class Statistics_m extends MY_Model
 	*/
 	public function nonfriends_data_save($data, $exist = FALSE)
 	{
+		// Callers often hardcode $exist=TRUE; re-check the live row so a row deleted by
+		// Clear Data gets re-inserted instead of silently no-op'ing on a 0-row UPDATE.
+		if ($exist && !$this->db->where('lottery_id', $data['lottery_id'])->count_all_results('lottery_nonfriends')) $exist = FALSE;
 		if (!$exist) 
 		{
 			$this->db->set($data);		// Set the query with the key / value pairs
@@ -6843,6 +6849,14 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 	public function hwc_history_save($data, $exist = FALSE)
 	{
 		$this->db->reset_query();
+		
+		// Callers always pass $exist=TRUE; re-check the live row regardless so a row deleted
+		// by Clear Data (clear_historical_prediction_data deletes lottery_h_w_c_stats) gets
+		// re-inserted on the next ReCalc instead of silently no-op'ing on a 0-row UPDATE
+		// (which left h_w_c_last_1 permanently empty and recalc_update() stuck on TRUE forever).
+		$row_count = $this->db->where('lottery_id', $data['lottery_id'])->count_all_results('lottery_h_w_c_stats');
+		if ($row_count === 0) $exist = FALSE;
+		
 		if (!$exist) 
 		{
 			// 'wins' is NOT NULL with no default; the win totals are computed later by calculate_hwc_wins()
