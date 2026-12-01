@@ -3,6 +3,8 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Prize extends Admin_Controller 
 {
+    private $ticket_last_draw = null;
+    private $ticket_last_draw_lottery = null;
     
     public function __construct()
     {
@@ -2708,125 +2710,41 @@ class Prize extends Admin_Controller
      */
     private function calculate_ticket_statistics($numbers, $lottery_id, $filter)
     {
-        // Get main numbers (exclude extra ball for independent extra ball lotteries)
-        $is_independent_extra_ball = (!empty($filter->duplicate_extra_ball) && $filter->duplicate_extra_ball == 1);
-        $main_numbers = $numbers;
+        // Use the same calculation as the Generated Combination Tickets page (Predictions_m::get_combo_stats)
+        // so Repeaters/Consecutives and all other statistics always match between both pages.
+        $this->load->model('statistics_m');
+        $this->load->model('predictions_m');
         
-        if ($is_independent_extra_ball && count($numbers) > $filter->balls_drawn) {
-            // Last number is the extra ball, exclude it from statistics
-            $main_numbers = array_slice($numbers, 0, $filter->balls_drawn);
+        $picks = (int)$filter->balls_drawn;
+        $is_independent_extra_ball = !empty($filter->duplicate_extra_ball);
+        $main_numbers = array_slice($numbers, 0, $picks);
+        
+        $combo = array();
+        foreach ($main_numbers as $idx => $num) {
+            $combo['ball' . ($idx + 1)] = (int)$num;
+        }
+        if ($is_independent_extra_ball && count($numbers) > $picks) {
+            $combo['extra'] = (int)$numbers[$picks];
         }
         
-        // 1. Sum (Winning Sum)
-        $sum = array_sum($main_numbers);
-        
-        // 2. Digit Sum
-        $digit_sum = array_sum(array_map(function($num) {
-            return array_sum(str_split($num));
-        }, $main_numbers));
-        
-        // 3. Odd/Even count
-        $odd_count = 0;
-        $even_count = 0;
-        foreach ($main_numbers as $num) {
-            if ($num % 2 == 0) {
-                $even_count++;
-            } else {
-                $odd_count++;
-            }
+        if ($this->ticket_last_draw === null || $this->ticket_last_draw_lottery !== $lottery_id) {
+            $last_draw = $this->lotteries_m->last_draw_db($filter->lottery_name);
+            $this->ticket_last_draw = is_object($last_draw) ? (array)$last_draw : array();
+            $this->ticket_last_draw_lottery = $lottery_id;
         }
         
-        // 4. Consecutives
-        $sorted_numbers = $main_numbers;
-        sort($sorted_numbers);
-        $consecutive_count = 0;
-        for ($i = 0; $i < count($sorted_numbers) - 1; $i++) {
-            if ($sorted_numbers[$i + 1] - $sorted_numbers[$i] == 1) {
-                $consecutive_count++;
-            }
-        }
-        
-        // 5. Decades (maximum count of numbers in the same decade)
-        $decades = array();
-        foreach ($main_numbers as $num) {
-            $decade = floor($num / 10);
-            if (!isset($decades[$decade])) {
-                $decades[$decade] = 0;
-            }
-            $decades[$decade]++;
-        }
-        $decade_count = empty($decades) ? 0 : max($decades);
-        
-        // 6. Last Digits (maximum count of numbers with the same last digit)
-        $last_digits = array();
-        foreach ($main_numbers as $num) {
-            $last_digit = $num % 10;
-            if (!isset($last_digits[$last_digit])) {
-                $last_digits[$last_digit] = 0;
-            }
-            $last_digits[$last_digit]++;
-        }
-        $last_digit_count = empty($last_digits) ? 0 : max($last_digits);
-        
-        // 7. Range
-        $range = max($main_numbers) - min($main_numbers);
-        
-        // 8. Repeaters (requires last draw information)
-        $repeater_count = 0;
-        if (!empty($filter->lottery_id)) {
-            // Get last draw
-            $this->db->select('*');
-            $this->db->from('lottery_profiles');
-            $this->db->where('id', $filter->lottery_id);
-            $lottery = $this->db->get()->row();
-            
-            if ($lottery && isset($lottery->lottery_name)) {
-                // Load the Lotteries model to convert lottery name to table name
-                if (!isset($this->lotteries_m)) {
-                    $this->load->model('Lotteries_m', 'lotteries_m');
-                }
-                $table_name = $this->lotteries_m->lotto_table_convert($lottery->lottery_name);
-                
-                if ($table_name) {
-                    $last_draw_numbers = array();
-                    
-                    // Get the most recent draw
-                    $this->db->select('*');
-                    $this->db->from($table_name);
-                    $this->db->order_by('draw_date', 'DESC');
-                    $this->db->limit(1);
-                    $last_draw = $this->db->get()->row();
-                    
-                    if ($last_draw) {
-                        // Extract numbers from last draw
-                        for ($i = 1; $i <= $filter->balls_drawn; $i++) {
-                            $ball_field = 'ball' . $i;
-                            if (property_exists($last_draw, $ball_field)) {
-                                $last_draw_numbers[] = (int)$last_draw->$ball_field;
-                            }
-                        }
-                        
-                        // Count repeaters (numbers that appear in both current combo and last draw)
-                        foreach ($main_numbers as $num) {
-                            if (in_array($num, $last_draw_numbers)) {
-                                $repeater_count++;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        $stats = $this->predictions_m->get_combo_stats($combo, $picks, $this->ticket_last_draw);
         
         return array(
-            'sum' => $sum,
-            'digit_sum' => $digit_sum,
-            'repeaters' => $repeater_count,
-            'consecutives' => $consecutive_count,
-            'odd' => $odd_count,
-            'even' => $even_count,
-            'decade' => $decade_count,
-            'last' => $last_digit_count,
-            'range' => $range
+            'sum' => $stats['sum'],
+            'digit_sum' => $stats['digit_sum'],
+            'repeaters' => $stats['repeater'],
+            'consecutives' => $stats['consecutive'],
+            'odd' => $stats['odd'],
+            'even' => $stats['even'],
+            'decade' => $stats['decade'],
+            'last' => $stats['last'],
+            'range' => $stats['range']
         );
     }
     
