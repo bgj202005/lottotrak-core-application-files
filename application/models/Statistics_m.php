@@ -5360,8 +5360,10 @@ class Statistics_m extends MY_Model
 		{
 			if((!$d)||($d&&$position!='extra')) // Never do the duplicate
 			{
-				$friend1 = $fr[$ball];		// Friend 1
-				$friend2 = $fr[$friend1];	// Friend 2 (friend of friend1)
+				if(empty($ball)) continue;	// Extra draws have no extra / bonus ball (0), nothing to match
+				$friend1 = isset($fr[$ball]) ? $fr[$ball] : 0;			// Friend 1
+				if(empty($friend1)) continue;							// This ball has no friend
+				$friend2 = isset($fr[$friend1]) ? $fr[$friend1] : 0;	// Friend 2 (friend of friend1)
 				// Two way - check if this creates a MUTUAL 2-way friendship (A→B AND B→A)
 				if((in_array($friend1,$rw))&&($friend2==$ball)&&(!isset($elim[$ball])&&(!isset($elim[$friend1])))) 
 				{

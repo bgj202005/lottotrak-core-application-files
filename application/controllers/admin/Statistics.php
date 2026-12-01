@@ -1659,7 +1659,18 @@ class Statistics extends Admin_Controller {
 	}
 	
 	/**
-	 * View the friends of drawn numbers that most often are drawn with this number. Default is 100 draws.
+	 * Draw range increment for the Friends drop down, taken from the lottery's Prediction Start Range (25, 50 or 100).
+	 *
+	 * @param		object	$lotto	Lottery Profile Object
+	 * @return  	integer
+	 */
+	private function friends_range_step($lotto)
+	{
+		return (isset($lotto->prediction_min_range) && intval($lotto->prediction_min_range) > 0) ? intval($lotto->prediction_min_range) : 100;
+	}
+
+	/**
+	 * View the friends of drawn numbers that most often are drawn with this number. Default is the Prediction Start Range.
 	 * 
 	 * @param		$id		current lottery id for the draw database	
 	 * @return  	none
@@ -1687,16 +1698,7 @@ class Statistics extends Admin_Controller {
 			$this->session->set_flashdata('message', 'There is an INTERNAL error with this lottery. '.$tbl_name.' Does not exist. Create the Lottery Database now.');
 			redirect('admin/statistics');
 		}
-		$all = $this->lotteries_m->db_row_count($tbl_name); // Return the total number of draws for this lottery
-		if($all>100)
-		{
-			$interval = intval($all / 100); // Create the drop down in multiples of 100 and typecast to an integer value (truncates the floating point portion)
-			if(!$interval) $interval = 1;	// 1 to 100 draws
-		}
-		else
-		{
-			$interval = 0;
-		}
+		$step = $this->friends_range_step($this->data['lottery']);	// Prediction Start Range (25, 50 or 100) is the first drop down choice
 		$this->data['lottery']->last_drawn = (array) $this->lotteries_m->last_draw_db($tbl_name);	// Retrieve the last drawn numbers and draw date
 		$friends = $this->statistics_m->friends_exists($id);
 		$nonfriends = $this->statistics_m->nonfriends_exists($id);
@@ -1718,6 +1720,19 @@ class Statistics extends Admin_Controller {
 			$this->data['lottery']->extra_draws = 0;
 		}
 		
+		// Total draws that count for the range: main draws only, plus the extra draws when "Extra Draw(s) Included?" is checked.
+		$draws_on = !empty($this->data['lottery']->extra_draws);
+		if ($this->uri->segment(6) == 'draws') $draws_on = !$draws_on;	// This request toggles the checkbox
+		$all = $this->lotteries_m->qualifying_draw_count($tbl_name, $draws_on);
+		
+		if ($this->uri->segment(6) == 'draws' && !is_null($friends) && $new_range)
+		{
+			// Range was All Draws before the extra draws were toggled? Then it stays All Draws.
+			$prev_all = $this->lotteries_m->qualifying_draw_count($tbl_name, !$draws_on);
+			if (intval($new_range) >= $prev_all) $new_range = $all;
+		}
+		if ($new_range > $all) $new_range = $all;	// Never beyond the draws available
+		
 		if(!is_null($friends)&&(!is_null($nonfriends)))
 		{
 			$change = FALSE;  // Default is no change
@@ -1732,7 +1747,7 @@ class Statistics extends Admin_Controller {
 			// Log parameter changes for debugging
 			log_message('info', "Friends view - lottery_id=$id, old_range={$friends['range']}, new_range=$new_range, old_extra={$friends['extra_included']}, new_extra={$this->data['lottery']->extra_included}, old_draws={$friends['extra_draws']}, new_draws={$this->data['lottery']->extra_draws}, change=$change");
 			
-			if($new_range>100) $sel_range = intval($new_range / 100);
+			if($new_range>$step) $sel_range = intval($new_range / $step);
 			if($new_range!=0)	
 			{
 				if(intval($old_range)!=(intval($new_range))||($change)) // Any Change in Selection of the Draws? then update ... e.i. 200 draws in db and 300 in query url
@@ -1788,7 +1803,7 @@ class Statistics extends Admin_Controller {
 			}
 			$relatives = $this->statistics_m->create_friend_array();
 			$nonrelatives = $this->statistics_m->create_nonfriend_array();
-			$new_range = ($all<100 ? $all : 100);
+			$new_range = ($all<$step ? $all : $step);
 			$str_friends = $this->statistics_m->friends_calculate($tbl_name, $drawn, $max_ball, $this->data['lottery']->extra_included, $this->data['lottery']->extra_draws, $new_range, '', $blnduplicate);
 			$associate = explode('+', $str_friends); // The '+' is the separator
 			$str_friends = $associate[0];			 // separated the friends
@@ -1861,7 +1876,9 @@ class Statistics extends Admin_Controller {
 
 		unset($relatives);
 		unset($nonrelatives);
-		$this->data['lottery']->last_drawn['interval'] = $interval;		// Record the interval here (for the dropdown)
+		$range_options = $this->lotteries_m->draw_range_options($step, $all);
+		$this->data['lottery']->last_drawn['interval'] = count($range_options);	// Number of "Last N" choices before All Draws
+		$this->data['lottery']->last_drawn['options'] = $range_options;
 		$this->data['lottery']->last_drawn['sel_range'] = $sel_range;	// What was selected for the range in the previous page
 		$this->data['lottery']->last_drawn['range'] = $new_range;
 		$this->data['lottery']->last_drawn['all'] = $all;
@@ -4152,15 +4169,31 @@ class Statistics extends Admin_Controller {
 			$this->session->set_flashdata('message', 'There is an INTERNAL error with this lottery. '.$tbl_name.' Does not exist. Create the Lottery Database now.');
 			redirect('admin/statistics');
 		}
-		$all = $this->lotteries_m->db_row_count($tbl_name); // Return the total number of draws for this lottery
 		$lotto->last_drawn = (array) $this->lotteries_m->last_draw_db($tbl_name);	// Retrieve the last drawn numbers and draw date
 		$friends = $this->statistics_m->friends_exists($id);
 		$nonfriends = $this->statistics_m->nonfriends_exists($id);
+		// Total qualifying draws: main draws only, plus the extra draws when they are included for friends
+		$all = $this->lotteries_m->qualifying_draw_count($tbl_name, !empty($friends['extra_draws']));
+
+		// If the saved range was "All Draws" before the newest draw(s) were added, keep it at All Draws
+		// (widen the range to the new total) and skip the sliding window which assumes a fixed window size.
+		$keep_all = FALSE;
+		if(!is_null($friends) && !is_null($nonfriends) && !empty($friends['draw_id']))
+		{
+			$this->db->where('id <=', intval($friends['draw_id']));
+			if(empty($friends['extra_draws'])) $this->db->where('extra !=', '0');
+			$prev_all = $this->db->count_all_results($tbl_name);
+			if($prev_all > 0 && intval($friends['range']) >= $prev_all && $all > intval($friends['range']))
+			{
+				$keep_all = TRUE;
+				$friends['range'] = $all;
+			}
+		}
 
 		// Try sliding window optimization for friends
 		$use_sliding_window = FALSE;
 		
-		if(!is_null($friends) && !is_null($nonfriends) && !empty($friends['lottery_friends']) && $friends['draw_id'] > 0)
+		if(!$keep_all && !is_null($friends) && !is_null($nonfriends) && !empty($friends['lottery_friends']) && $friends['draw_id'] > 0)
 		{
 			// Check if we can use sliding window (same settings, only one new draw)
 			$can_slide = (
@@ -4263,7 +4296,7 @@ class Statistics extends Admin_Controller {
 			$friends_exists   = !is_null($friends);
 			$nonfriends_exists = !is_null($nonfriends);
 
-			$new_range = ($all<100 ? $all : 100);
+			$new_range = ($all<$this->friends_range_step($lotto) ? $all : $this->friends_range_step($lotto));
 			$relatives = $this->statistics_m->create_friend_array();
 			$nonrelatives = $this->statistics_m->create_nonfriend_array();
 			

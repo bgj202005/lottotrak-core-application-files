@@ -230,24 +230,31 @@ class History extends Admin_Controller {
 		// Recalculate display_all based on final checkbox state
 		$display_all = $this->data['lottery']->extra_draws ? $all : $all_regular;
 		
+		// A saved range of All Draws stays All Draws as the draws build or the extra draws are toggled
+		if(!empty($glance) && !ctype_digit((string) $this->uri->segment(5)))
+		{
+			$prev_all = $this->lotteries_m->qualifying_draw_count($tbl_name, !empty($glance->extra_draws), (isset($glance->draw_id) ? $glance->draw_id : NULL));
+			if($prev_all > 0 && intval($glance->range) >= $prev_all && $new_range != $display_all)
+			{
+				$new_range = $display_all;
+				$bln_chg = TRUE;
+			}
+		}
+		
 		// Adjust new_range if it exceeds available draws
 		if($new_range > $display_all) {
 			$new_range = $display_all;
 		}
 		
-		if($display_all>100)
-		{
-			$interval = intval($display_all / 100);
-			if(!$interval) $interval = 1;
-		}
-		else
-		{
-			$interval = 0;
-		}
+		// Drop down: "Last N" choices start at the draws required for the Prediction Start Range (25 = 50 draws, 50 = 100 draws), then All Draws
+		$start_range = (isset($this->data['lottery']->prediction_min_range) && intval($this->data['lottery']->prediction_min_range) > 0) ? intval($this->data['lottery']->prediction_min_range) : 100;
+		$range_options = $this->lotteries_m->draw_range_options($start_range * 2, $display_all);
+		$interval = count($range_options);
 		
 		$sel_range = ($new_range>100 ? $sel_range = intval($new_range / 100) : $sel_range = 1);
 		$this->data['lottery']->last_drawn = (array) $draw_db;			// Seed with the raw last draw row (draw_date, ballN, extra, etc.)
-		$this->data['lottery']->last_drawn['interval'] = $interval;		// Record the interval here (for the dropdown)
+		$this->data['lottery']->last_drawn['interval'] = $interval;		// Number of "Last N" choices before All Draws
+		$this->data['lottery']->last_drawn['options'] = $range_options;
 		$this->data['lottery']->last_drawn['sel_range'] = $sel_range;	// What was selected for the range in the previous page
 		$this->data['lottery']->last_drawn['range'] = $new_range;
 		$this->data['lottery']->last_drawn['all'] = $display_all; // Use filtered count based on checkbox state

@@ -95,21 +95,10 @@ $b = 1;
 										Draw Range
 									</button>
 									<div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
-										<?php $interval = (int) $lottery->last_drawn['interval'];
-										if (!$interval) :
-										$sel_range = $lottery->last_drawn['all']; ?>
-										<a class="dropdown-item active" href="<?= base_url('admin/history/glance/' . $lottery->id) ?>">All Draws (<?= $lottery->last_drawn['all']; ?>) </a>
-											<?php else :
-												$sel_range = (int) $lottery->last_drawn['sel_range']; // Selected a different range from the complete range of draws?
-												for ($i = 1; $i <= $interval; $i++) :
-													$step = $i * 100;	// in multiples of 100
-													if ($i != $interval) : ?>
-													<a class="dropdown-item <?php if ($i == $sel_range) echo 'active'; ?>" href="<?= base_url('admin/history/glance/' . $lottery->id . '/' . $step); ?>">Last <?= $step; ?></a>
-												<?php else : ?>
-													<a class="dropdown-item <?php if ($i == $sel_range) echo 'active'; ?>" href="<?= base_url('admin/history/glance/' . $lottery->id . '/' . $lottery->last_drawn['all']); ?>">All Draws (<?= $lottery->last_drawn['all']; ?>)</a>
-											<?php endif;
-												endfor; ?>
-										<?php endif; ?>
+										<?php foreach ($lottery->last_drawn['options'] as $step) : ?>
+											<a class="dropdown-item <?php if ($step == $lottery->last_drawn['range']) echo 'active'; ?>" href="<?= base_url('admin/history/glance/' . $lottery->id . '/' . $step); ?>">Last <?= $step; ?></a>
+										<?php endforeach; ?>
+										<a class="dropdown-item <?php if ($lottery->last_drawn['range'] >= $lottery->last_drawn['all']) echo 'active'; ?>" href="<?= base_url('admin/history/glance/' . $lottery->id . '/' . $lottery->last_drawn['all']); ?>">All Draws (<?= $lottery->last_drawn['all']; ?>)</a>
 									</div>
 								</div>
 							</div>

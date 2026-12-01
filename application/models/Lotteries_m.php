@@ -700,17 +700,41 @@ class Lotteries_m extends MY_Model
 	 *
 	 * @param	string	$table			Lottery table name
 	 * @param	boolean	$extra_draws	Whether extra draws are included (TRUE = count all rows)
+	 * @param	integer	$up_to_id		Optional. Only count draws up to and including this draw id
 	 * @return	integer					Qualifying draw count
 	 */
-	public function qualifying_draw_count($table, $extra_draws = FALSE)
+	public function qualifying_draw_count($table, $extra_draws = FALSE, $up_to_id = NULL)
 	{
-		if ($extra_draws)
+		$this->db->reset_query();
+		if (!is_null($up_to_id))
 		{
-			return $this->db_row_count($table);
+			$this->db->where("id <=", intval($up_to_id));
 		}
-
-		$this->db->where("extra !=", '0');
+		if (!$extra_draws)
+		{
+			$this->db->where("extra !=", '0');
+		}
 		return (int) $this->db->count_all_results($table);
+	}
+
+	/**
+	 * "Last N" choices for a Draw Range drop down: 50, 100, 200, 300 ... Each choice is listed only when it is at
+	 * least $min and there are more draws than the choice. The view always adds "All Draws" after these.
+	 *
+	 * @param	integer	$min	Smallest choice to offer
+	 * @param	integer	$total	Qualifying draws available
+	 * @return	array
+	 */
+	public function draw_range_options($min, $total)
+	{
+		$tiers = array(50, 100);
+		for ($t = 200; $t < $total; $t += 100) $tiers[] = $t;
+		$options = array();
+		foreach ($tiers as $t)
+		{
+			if ($t >= $min && $t < $total) $options[] = $t;
+		}
+		return $options;
 	}
 
 	/**

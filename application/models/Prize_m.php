@@ -1100,11 +1100,22 @@ class Prize_m extends MY_Model
                 );
             }
             
-            // Get total number of draws
-            $total_draws = $this->lotteries_m->db_row_count($table_name);
+            // Check if highlights record exists and preserve existing settings
+            $existing_highlights = $this->history_m->glance_exists($lottery_id);
+            $extra_included = ($existing_highlights) ? $existing_highlights->extra_included : 0;
+            $extra_draws = ($existing_highlights) ? $existing_highlights->extra_draws : 0;
             
-            // Determine range (use last 100 draws or all if less than 100)
-            $range = ($total_draws > 100) ? 100 : $total_draws;
+            // Keep the saved range. A saved range of All Draws stays All Draws as the draws build.
+            $total_draws = $this->lotteries_m->qualifying_draw_count($table_name, !empty($extra_draws));
+            $range = $total_draws;
+            if ($existing_highlights && intval($existing_highlights->range) > 0)
+            {
+                $prev_total = $this->lotteries_m->qualifying_draw_count($table_name, !empty($extra_draws), $existing_highlights->draw_id);
+                if (intval($existing_highlights->range) < $prev_total)
+                {
+                    $range = min(intval($existing_highlights->range), $total_draws);
+                }
+            }
             
             // Load history for calculations
             $drawings = $this->history_m->load_history($table_name, $lottery_id, $range, 0);
@@ -1114,11 +1125,6 @@ class Prize_m extends MY_Model
                     'message' => 'Could not load draw history for calculations'
                 );
             }
-            
-            // Check if highlights record exists and preserve existing settings
-            $existing_highlights = $this->history_m->glance_exists($lottery_id);
-            $extra_included = ($existing_highlights) ? $existing_highlights->extra_included : 0;
-            $extra_draws = ($existing_highlights) ? $existing_highlights->extra_draws : 0;
             
             // Calculate all statistics using the preserved settings
             $trends = $this->history_m->trend_history($drawings, $lottery->balls_drawn, $extra_included);

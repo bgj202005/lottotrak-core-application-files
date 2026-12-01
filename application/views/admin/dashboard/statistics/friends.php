@@ -121,25 +121,17 @@
 							</button>
 							<div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
 								<?php $interval = (integer) $lottery->last_drawn['interval'];
-								if(!$interval) : 
-									$sel_range = $lottery->last_drawn['range']; ?>
-									<a class="dropdown-item active" href="<?=base_url('admin/statistics/friends/'.$lottery->id)?>">All Draws (<?=$sel_range;?>) </a>
-								<?php else:
-									$sel_range = (integer) $lottery->last_drawn['sel_range']; // Selected a different range from the complete range of draws?
-									for($i = 1; $i <= $interval; $i++):
-										$step = $i * 100;	// in multiples of 100
-										if($i!=$interval): ?>
-											<a class="dropdown-item <?php if($i==$sel_range) echo 'active'; ?> " href="<?=base_url('admin/statistics/friends/'.$lottery->id.'/'.$step);?>">Last <?=$step;?></a>
-										<?php else : ?>
-											<a class="dropdown-item <?php if($i==$sel_range) echo 'active'; ?> " href="<?=base_url('admin/statistics/friends/'.$lottery->id.'/'.$lottery->last_drawn['all']);?>">All Draws (<?=$lottery->last_drawn['all'];?>)</a>
-										<?php endif;
-									endfor; ?> 
-									<?php endif;?>
+								$cur_range = (integer) $lottery->last_drawn['range'];
+								$total = (integer) $lottery->last_drawn['all'];
+								foreach($lottery->last_drawn['options'] as $step): ?>
+									<a class="dropdown-item <?php if($step==$cur_range) echo 'active'; ?> " href="<?=base_url('admin/statistics/friends/'.$lottery->id.'/'.$step);?>">Last <?=$step;?></a>
+								<?php endforeach; ?>
+								<a class="dropdown-item <?php if($cur_range>=$total) echo 'active'; ?> " href="<?=base_url('admin/statistics/friends/'.$lottery->id.'/'.$total);?>">All Draws (<?=$total;?>)</a>
 							</div>
 						</div>
 						<div class="form-check" style="margin-top: 10px;">
 						<?php 
-							$js = "location.href='".base_url()."admin/statistics/friends/".$lottery->id."/".(!$interval ? $sel_range : ($sel_range*100))."/extra'";
+							$js = "location.href='".base_url()."admin/statistics/friends/".$lottery->id."/".$cur_range."/extra'";
 							$attr = array(
 								'onClick' 	=> "$js", 
 								'class'		=> "form-check-input"
@@ -151,7 +143,7 @@
 						</div>
 						<div class="form-check" style="margin-top: 10px; margin-bottom: 20px;">
 						<?php
-							$js = "location.href='".base_url()."admin/statistics/friends/".$lottery->id."/".(!$interval ? $sel_range : ($sel_range*100))."/draws'";
+							$js = "location.href='".base_url()."admin/statistics/friends/".$lottery->id."/".$cur_range."/draws'";
 							$attr = array(
 								'onClick' 	=> "$js", 
 								'class'		=> "form-check-input"
