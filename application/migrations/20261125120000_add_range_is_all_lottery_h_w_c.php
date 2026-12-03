@@ -6,6 +6,10 @@ class Migration_Add_Range_Is_All_Lottery_H_w_c extends CI_Migration {
 
     public function up()
     {
+        if ($this->db->field_exists('range_is_all', 'lottery_h_w_c')) {
+            return;
+        }
+
         $fields = array(
             'range_is_all' => array(
                 'type' => 'TINYINT',
@@ -22,6 +26,8 @@ class Migration_Add_Range_Is_All_Lottery_H_w_c extends CI_Migration {
 
     public function down()
     {
-        $this->dbforge->drop_column('lottery_h_w_c', 'range_is_all');
+        if ($this->db->field_exists('range_is_all', 'lottery_h_w_c')) {
+            $this->dbforge->drop_column('lottery_h_w_c', 'range_is_all');
+        }
     }
 }

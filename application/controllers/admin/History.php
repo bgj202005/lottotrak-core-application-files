@@ -229,6 +229,19 @@ class History extends Admin_Controller {
 		
 		// Recalculate display_all based on final checkbox state
 		$display_all = $this->data['lottery']->extra_draws ? $all : $all_regular;
+
+		// Use up to 500 latest qualifying draws, independently of the selected draw window.
+		$historic = $this->history_m->historic_sums_history($tbl_name, $this->data['lottery']->extra_draws);
+		if ($historic === FALSE)
+		{
+			$this->session->set_flashdata('message', 'Could not calculate historic sums. Make sure statistics are calculated for the latest qualifying draws (up to 500) in Statistics.');
+			redirect('admin/history');
+		}
+		$this->data['lottery']->historic_sums = $historic;
+		$historic_changed = empty($glance)
+			|| !isset($glance->historic_digit_sum, $glance->historic_sum)
+			|| $glance->historic_digit_sum !== $historic['historic_digit_sum']
+			|| $glance->historic_sum !== $historic['historic_sum'];
 		
 		// A saved range of All Draws stays All Draws as the draws build or the extra draws are toggled
 		if(!empty($glance) && !ctype_digit((string) $this->uri->segment(5)))
@@ -246,9 +259,9 @@ class History extends Admin_Controller {
 			$new_range = $display_all;
 		}
 		
-		// Drop down: "Last N" choices start at the draws required for the Prediction Start Range (25 = 50 draws, 50 = 100 draws), then All Draws
+		// Keep Last 100 available even when the Prediction Start Range is 100; retain Last 50 for a start range of 25.
 		$start_range = (isset($this->data['lottery']->prediction_min_range) && intval($this->data['lottery']->prediction_min_range) > 0) ? intval($this->data['lottery']->prediction_min_range) : 100;
-		$range_options = $this->lotteries_m->draw_range_options($start_range * 2, $display_all);
+		$range_options = $this->lotteries_m->draw_range_options(min($start_range * 2, 100), $display_all);
 		$interval = count($range_options);
 		
 		$sel_range = ($new_range>100 ? $sel_range = intval($new_range / 100) : $sel_range = 1);
@@ -343,12 +356,14 @@ class History extends Admin_Controller {
 			'predicted_digit_sum'	=> $this->data['lottery']->last_drawn['predicted_digit_sum'],
 			'predicted_winning_sum'	=> $this->data['lottery']->last_drawn['predicted_winning_sum'],
 			'predicted_runners_up'	=> $this->data['lottery']->last_drawn['predicted_runners_up'],
+			'historic_digit_sum'		=> $historic['historic_digit_sum'],
+			'historic_sum'			=> $historic['historic_sum'],
 			'draw_id'				=> $draw_db->id,
 			'lottery_id'			=> $id,
 			'extra_included'		=> $this->data['lottery']->extra_included,
 			'extra_draws'			=> $this->data['lottery']->extra_draws
 		); // $aag - At A Glance Data
-		if($bln_chg)	// Only if 1 of the 3 options have changed
+		if($bln_chg || $historic_changed)
 		{
 			if(!$this->history_m->glance_data_save($aag, $glance))
 			{

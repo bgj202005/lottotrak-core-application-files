@@ -66,6 +66,78 @@ class History_m extends MY_Model
         return (!is_null($history) && !empty($history)) ? $history : FALSE;
     }
 
+    /**
+     * Top three digit-sum/winning-sum pairs from up to 500 latest qualifying draws.
+     * Stored lists are rank-aligned: digit_sum=count and winning_sum=pair_count.
+     * Ties use the lower digit sum, then the lower winning sum.
+     */
+    public function historic_sums_history($tbl, $extra_draws = 0)
+    {
+        $this->db->reset_query();
+        $this->db->select('sum_digits, sum_draw');
+        if (!$extra_draws)
+        {
+            $this->db->where('extra <>', 0);
+        }
+        $recent_draws = $this->db->order_by('draw_date', 'DESC')
+            ->order_by('id', 'DESC')->limit(500)->get_compiled_select($tbl);
+        $query = $this->db->query('SELECT sum_digits, sum_draw, COUNT(*) AS occurrences
+            FROM (' . $recent_draws . ') AS historic_draws GROUP BY sum_digits, sum_draw');
+        if ($query === FALSE)
+        {
+            log_message('error', 'Could not load historic sums for ' . $tbl);
+            return FALSE;
+        }
+
+        $digits = array();
+        $rows = array();
+        $total = 0;
+        foreach ($query->result_array() as $pair)
+        {
+            if ($pair['sum_digits'] === NULL || $pair['sum_draw'] === NULL)
+            {
+                log_message('error', 'Historic sums require calculated statistics for the latest qualifying draws (up to 500) in ' . $tbl);
+                return FALSE;
+            }
+            $ds = intval($pair['sum_digits']);
+            $ws = intval($pair['sum_draw']);
+            $count = intval($pair['occurrences']);
+            $total += $count;
+            if (!isset($digits[$ds]))
+            {
+                $digits[$ds] = 0;
+            }
+            $digits[$ds] += $count;
+            $rows[] = array(
+                'digit_sum' => $ds,
+                'winning_sum' => $ws,
+                'pair_count' => $count
+            );
+        }
+        usort($rows, function ($a, $b) {
+            $order = $b['pair_count'] <=> $a['pair_count'];
+            if ($order !== 0) return $order;
+            $order = $a['digit_sum'] <=> $b['digit_sum'];
+            return $order !== 0 ? $order : ($a['winning_sum'] <=> $b['winning_sum']);
+        });
+        $rows = array_slice($rows, 0, 3);
+        $digit_entries = array();
+        $sum_entries = array();
+        foreach ($rows as &$row)
+        {
+            $row['digit_count'] = $digits[$row['digit_sum']];
+            $digit_entries[] = $row['digit_sum'] . '=' . $row['digit_count'];
+            $sum_entries[] = $row['winning_sum'] . '=' . $row['pair_count'];
+        }
+        unset($row);
+        return array(
+            'total_draws' => $total,
+            'rows' => $rows,
+            'historic_digit_sum' => implode(',', $digit_entries),
+            'historic_sum' => implode(',', $sum_entries)
+        );
+    }
+
     public function glance_exists($lotto_id)
     {
         // todo: load the range of lottery draws, ascending order

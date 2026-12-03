@@ -75,6 +75,20 @@
 		max-width: 178px;
 		margin: 20px;
 	}
+	table.historic-sums-table {
+		display: table;
+		max-width: none;
+		width: 100%;
+		margin: 0;
+	}
+	.historic-sums-header {
+		overflow-x: auto;
+	}
+	.card-title.historic-sums-title {
+		float: none;
+		font-size: 1rem;
+		white-space: nowrap;
+	}
 </style>
 <h2><?php echo 'AT A GLANCE Highlights for the ' . $lottery->lottery_name . ' Lottery'; ?></h2>
 <?php $max = $lottery->balls_drawn;
@@ -601,6 +615,47 @@ $b = 1;
 												</h5>
 											</div>
 											<!-- /.d-flex -->
+										</div>
+									</div>
+									<div class="card mt-4 mb-4">
+										<div class="card-header border-0 historic-sums-header">
+											<h3 class="card-title historic-sums-title">Historic Digit Sums &amp; Sums - Last <?= number_format($lottery->historic_sums['total_draws']); ?> Draws</h3>
+										</div>
+										<div class="card-body">
+											<div class="table-responsive">
+												<table class="table table-sm table-bordered historic-sums-table" style="font-size:0.88rem;">
+													<thead class="thead-light">
+														<tr>
+															<th class="text-center">Place</th>
+															<th class="text-center">Winning Digit Sum</th>
+															<th class="text-center">Winning Sum</th>
+															<th class="text-center">Occurrences</th>
+															<th class="text-center">Average Draws per Pair Hit</th>
+														</tr>
+													</thead>
+													<tbody>
+														<?php foreach ($lottery->historic_sums['rows'] as $idx => $historic_row): ?>
+															<tr<?= $idx === 0 ? ' class="table-warning"' : ''; ?>>
+																<td class="text-center"><span class="<?= $place_badges[$places[$idx]]; ?>"><?= $places[$idx]; ?></span></td>
+																<td class="text-center"><strong><?= $historic_row['digit_sum']; ?></strong></td>
+																<td class="text-center"><strong><?= $historic_row['winning_sum']; ?></strong></td>
+																<td class="text-center"><?= number_format($historic_row['pair_count']); ?></td>
+																<td class="text-center">1 in <?= number_format($lottery->historic_sums['total_draws'] / $historic_row['pair_count'], 2); ?></td>
+															</tr>
+														<?php endforeach; ?>
+														<?php if (empty($lottery->historic_sums['rows'])): ?>
+															<tr><td colspan="5" class="text-center">No qualifying draws available.</td></tr>
+														<?php endif; ?>
+													</tbody>
+												</table>
+											</div>
+											<small class="text-muted d-block mt-2">
+												<?= !empty($lottery->extra_draws) ? 'Main and extra draws included.' : 'Main draws only.'; ?>
+												Uses the latest qualifying draws, up to 500, independently of Draw Range; bonus balls are not included.
+												Top three digit-sum and winning-sum combinations, ranked by occurrences.
+												Occurrences count draws with the exact Winning Digit Sum and Winning Sum shown together.
+												Average = draws used / occurrences. Ties use the lower digit sum, then winning sum.
+											</small>
 										</div>
 									</div>
 									<!-- /.col-md-6 -->
