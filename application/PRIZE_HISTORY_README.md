@@ -123,15 +123,13 @@ to the historic-sum fields; do not delete the column or manually advance the
 migration version in the database.
 
 The Historic Digit Sums & Sums table is the bottom card in the right column.
-It uses at most the latest 500 qualifying draws, independently of Draw Range.
+It uses the draws in the selected Draw Range, including All Draws when selected.
 The glance page's Draw Range menu offers Last 100 whenever more than 100
 qualifying draws are available, even when Prediction Start Range is 100. With
 100 or fewer qualifying draws, All Draws represents the full available history.
-The single-line heading states the actual draw count used (fewer than 500 when
-less history is available). Extra Draw(s) Included controls whether extra draws
-(`extra = 0`) participate. Filtering happens before the 500-draw limit, which is
-shared by main and extra draws when included. Draws are ordered by draw date,
-then ID, newest first. The bonus-ball checkbox does not affect these main-ball sums.
+The single-line heading states the actual draw count used. Extra Draw(s) Included
+controls whether extra draws (`extra = 0`) participate in the selected range. The
+bonus-ball checkbox does not affect these main-ball sums.
 
 The three most frequent digit-sum/winning-sum combinations are ranked by
 Occurrences, highest first. A digit sum can appear in more than one place.
@@ -142,12 +140,12 @@ place: `historic_digit_sum` stores the total count for each digit sum (repeated
 when it appears in multiple places), and `historic_sum` stores matching-pair
 counts, not independent winning-sum totals.
 
-The glance page aggregates fresh grouped counts from this capped history so
+The glance page aggregates fresh counts from the selected draws so
 imports, corrections, deletions, and checkbox changes are reflected without
-caching the dropdown's selected draw window. Every draw in the capped history
+caching an unrelated draw window. Every draw in the selected range
 must have calculated sum statistics; missing statistics produce an error rather
 than silently using an incomplete profile. Existing historic fields are refreshed
-on the next page visit; no additional migration is needed for the 500-draw cap.
+on the next page visit; no additional migration is needed for this change.
 
 ## Future Enhancements
 - Export functionality (CSV, PDF)

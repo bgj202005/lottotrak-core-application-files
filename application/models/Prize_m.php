@@ -1132,6 +1132,12 @@ class Prize_m extends MY_Model
             
             // Load drawings with extra draws for other calculations
             $drawings_with_extra = $this->history_m->load_history($table_name, $lottery_id, $range, $extra_draws);
+            if (!$drawings_with_extra) {
+                return array(
+                    'status' => 'error',
+                    'message' => 'Could not load draw history for the selected range'
+                );
+            }
             
             $consecutives = $this->history_m->consecutive_history($drawings_with_extra, $lottery->balls_drawn, $extra_draws, $extra_included);
             $adjacents = $this->history_m->adjacents_history($drawings_with_extra, $lottery->balls_drawn);
@@ -1140,11 +1146,11 @@ class Prize_m extends MY_Model
             $range_history = $this->history_m->range_history($drawings_with_extra, $lottery->balls_drawn);
             $parity_history = $this->history_m->parity_history($drawings_with_extra, $lottery->balls_drawn, $extra_draws, $table_name);
             $prediction = $this->history_m->digit_sum_prediction($digits_history, $sums_history, $drawings_with_extra, $table_name, $lottery_id, $extra_draws);
-            $historic = $this->history_m->historic_sums_history($table_name, $extra_draws);
+            $historic = $this->history_m->historic_sums_history($drawings_with_extra, $table_name);
             if ($historic === FALSE) {
                 return array(
                     'status' => 'error',
-                    'message' => 'Could not calculate historic sums. Calculate statistics for the latest qualifying draws (up to 500) in Statistics first.'
+                    'message' => 'Could not calculate historic sums. Calculate statistics for every draw in the selected range in Statistics first.'
                 );
             }
 

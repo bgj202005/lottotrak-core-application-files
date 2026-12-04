@@ -230,19 +230,6 @@ class History extends Admin_Controller {
 		// Recalculate display_all based on final checkbox state
 		$display_all = $this->data['lottery']->extra_draws ? $all : $all_regular;
 
-		// Use up to 500 latest qualifying draws, independently of the selected draw window.
-		$historic = $this->history_m->historic_sums_history($tbl_name, $this->data['lottery']->extra_draws);
-		if ($historic === FALSE)
-		{
-			$this->session->set_flashdata('message', 'Could not calculate historic sums. Make sure statistics are calculated for the latest qualifying draws (up to 500) in Statistics.');
-			redirect('admin/history');
-		}
-		$this->data['lottery']->historic_sums = $historic;
-		$historic_changed = empty($glance)
-			|| !isset($glance->historic_digit_sum, $glance->historic_sum)
-			|| $glance->historic_digit_sum !== $historic['historic_digit_sum']
-			|| $glance->historic_sum !== $historic['historic_sum'];
-		
 		// A saved range of All Draws stays All Draws as the draws build or the extra draws are toggled
 		if(!empty($glance) && !ctype_digit((string) $this->uri->segment(5)))
 		{
@@ -281,6 +268,17 @@ class History extends Admin_Controller {
 		}
 		// Store the actual count of filtered draws
 		$this->data['lottery']->last_drawn['actual_count'] = count($drawings);
+		$historic = $this->history_m->historic_sums_history($drawings, $tbl_name);
+		if ($historic === FALSE)
+		{
+			$this->session->set_flashdata('message', 'Could not calculate historic sums. Make sure statistics are calculated for every draw in the selected range in Statistics.');
+			redirect('admin/history');
+		}
+		$this->data['lottery']->historic_sums = $historic;
+		$historic_changed = empty($glance)
+			|| !isset($glance->historic_digit_sum, $glance->historic_sum)
+			|| $glance->historic_digit_sum !== $historic['historic_digit_sum']
+			|| $glance->historic_sum !== $historic['historic_sum'];
 		/**** At A Glance Statistics Analysis Methods up to the latest draw *****/
 		$this->data['lottery']->last_drawn['trends'] = ((!empty($glance)&&!$bln_chg) ? $glance->trends : $this->history_m->trend_history($drawings, $this->data['lottery']->balls_drawn, $this->data['lottery']->extra_included));
 		$this->data['lottery']->last_drawn['repeats'] = ((!empty($glance)&&!$bln_chg) ? $glance->repeats : $this->history_m->repeat_history($drawings, $this->data['lottery']->balls_drawn, $this->data['lottery']->extra_included));

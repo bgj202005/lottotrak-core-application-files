@@ -67,52 +67,43 @@ class History_m extends MY_Model
     }
 
     /**
-     * Top three digit-sum/winning-sum pairs from up to 500 latest qualifying draws.
+     * Top three digit-sum/winning-sum pairs from the selected draws.
      * Stored lists are rank-aligned: digit_sum=count and winning_sum=pair_count.
      * Ties use the lower digit sum, then the lower winning sum.
      */
-    public function historic_sums_history($tbl, $extra_draws = 0)
+    public function historic_sums_history($draws, $tbl)
     {
-        $this->db->reset_query();
-        $this->db->select('sum_digits, sum_draw');
-        if (!$extra_draws)
-        {
-            $this->db->where('extra <>', 0);
-        }
-        $recent_draws = $this->db->order_by('draw_date', 'DESC')
-            ->order_by('id', 'DESC')->limit(500)->get_compiled_select($tbl);
-        $query = $this->db->query('SELECT sum_digits, sum_draw, COUNT(*) AS occurrences
-            FROM (' . $recent_draws . ') AS historic_draws GROUP BY sum_digits, sum_draw');
-        if ($query === FALSE)
-        {
-            log_message('error', 'Could not load historic sums for ' . $tbl);
-            return FALSE;
-        }
-
         $digits = array();
-        $rows = array();
-        $total = 0;
-        foreach ($query->result_array() as $pair)
+        $pairs = array();
+        foreach ($draws as $draw)
         {
-            if ($pair['sum_digits'] === NULL || $pair['sum_draw'] === NULL)
+            if (!isset($draw['sum_digits'], $draw['sum_draw']))
             {
-                log_message('error', 'Historic sums require calculated statistics for the latest qualifying draws (up to 500) in ' . $tbl);
+                log_message('error', 'Historic sums require calculated statistics for every draw in the selected range in ' . $tbl);
                 return FALSE;
             }
-            $ds = intval($pair['sum_digits']);
-            $ws = intval($pair['sum_draw']);
-            $count = intval($pair['occurrences']);
-            $total += $count;
+            $ds = intval($draw['sum_digits']);
+            $ws = intval($draw['sum_draw']);
             if (!isset($digits[$ds]))
             {
                 $digits[$ds] = 0;
+                $pairs[$ds] = array();
             }
-            $digits[$ds] += $count;
-            $rows[] = array(
-                'digit_sum' => $ds,
-                'winning_sum' => $ws,
-                'pair_count' => $count
-            );
+            $digits[$ds]++;
+            if (!isset($pairs[$ds][$ws])) $pairs[$ds][$ws] = 0;
+            $pairs[$ds][$ws]++;
+        }
+        $rows = array();
+        foreach ($pairs as $ds => $sums)
+        {
+            foreach ($sums as $ws => $count)
+            {
+                $rows[] = array(
+                    'digit_sum' => $ds,
+                    'winning_sum' => $ws,
+                    'pair_count' => $count
+                );
+            }
         }
         usort($rows, function ($a, $b) {
             $order = $b['pair_count'] <=> $a['pair_count'];
@@ -131,7 +122,7 @@ class History_m extends MY_Model
         }
         unset($row);
         return array(
-            'total_draws' => $total,
+            'total_draws' => count($draws),
             'rows' => $rows,
             'historic_digit_sum' => implode(',', $digit_entries),
             'historic_sum' => implode(',', $sum_entries)

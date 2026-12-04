@@ -651,7 +651,7 @@ $b = 1;
 											</div>
 											<small class="text-muted d-block mt-2">
 												<?= !empty($lottery->extra_draws) ? 'Main and extra draws included.' : 'Main draws only.'; ?>
-												Uses the latest qualifying draws, up to 500, independently of Draw Range; bonus balls are not included.
+												Uses the selected Draw Range; bonus balls are not included.
 												Top three digit-sum and winning-sum combinations, ranked by occurrences.
 												Occurrences count draws with the exact Winning Digit Sum and Winning Sum shown together.
 												Average = draws used / occurrences. Ties use the lower digit sum, then winning sum.
