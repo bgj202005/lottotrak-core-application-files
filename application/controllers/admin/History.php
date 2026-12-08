@@ -1130,6 +1130,17 @@ class History extends Admin_Controller {
 			$prev_followers_data = $followers['prev_lottery_followers'];
 		}
 		$nonfollowers = $this->statistics_m->nonfollowers_exists($id);
+		// Self-heal: the prev non-followers snapshot must describe the SAME draw as the prev
+		// followers snapshot. Historic same-draw re-saves could overwrite it with current-draw
+		// data; rebuild it from the previous draw when the two snapshots disagree.
+		if ($followers && !empty($followers['prev_draw_id'])) {
+			$nf_prev_draw  = ($nonfollowers && isset($nonfollowers['prev_draw_id'])) ? (int) $nonfollowers['prev_draw_id'] : 0;
+			$nf_prev_empty = (!$nonfollowers || empty($nonfollowers['prev_lottery_nonfollowers']));
+			if (($nf_prev_empty || $nf_prev_draw != (int) $followers['prev_draw_id'])
+				&& $this->statistics_m->populate_previous_nonfollowers_from_draw($id)) {
+				$nonfollowers = $this->statistics_m->nonfollowers_exists($id);
+			}
+		}
 		if ($nonfollowers && isset($nonfollowers['prev_lottery_nonfollowers']) && $nonfollowers['prev_lottery_nonfollowers']) {
 			$prev_nonfollowers_data = $nonfollowers['prev_lottery_nonfollowers'];
 		}

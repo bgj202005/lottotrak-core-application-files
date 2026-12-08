@@ -1720,13 +1720,18 @@ class Statistics_m extends MY_Model
 			// Before updating, save current data as previous data
 			$current = $this->db->where('lottery_id', $data['lottery_id'])->get('lottery_followers')->row_array();
 			if ($current) {
+				// Only snapshot current -> prev when the draw has actually advanced. Re-saves for the
+				// SAME draw (range/checkbox changes, forced recalcs) must NOT overwrite the snapshot,
+				// otherwise prev_* ends up describing the current draw instead of the previous one.
+				$draw_advanced = (isset($data['draw_id']) && isset($current['draw_id'])
+					&& $current['draw_id'] > 0 && $data['draw_id'] != $current['draw_id']);
 				// Only save as previous if current data is valid (not empty and draw_id > 0)
 				// After a reset, lottery_followers is '' and draw_id is 0, which shouldn't be saved as "previous"
-				if (!empty($current['lottery_followers']) && isset($current['draw_id']) && $current['draw_id'] > 0) {
+				if ($draw_advanced && !empty($current['lottery_followers'])) {
 					$data['prev_lottery_followers'] = $current['lottery_followers'];
 					$data['prev_draw_id'] = $current['draw_id'];
 				} else {
-					// Current data is invalid (reset state), preserve existing prev_* values if they exist
+					// Same-draw re-save or reset state: preserve existing prev_* values if they exist
 					if (isset($current['prev_lottery_followers'])) {
 						$data['prev_lottery_followers'] = $current['prev_lottery_followers'];
 					}
@@ -1823,6 +1828,62 @@ class Statistics_m extends MY_Model
 		}
 	}
 	
+	/**
+	 * Rebuild prev_lottery_nonfollowers so it describes the same draw as prev_lottery_followers.
+	 * The non-followers snapshot can be corrupted by same-draw re-saves (leaving it a mirror of the
+	 * current draw's data); this recalculates the non-followers exactly as they were when the
+	 * previous draw was the latest draw, keyed to the previous draw's balls.
+	 *
+	 * @param	int		$lottery_id		Lottery ID
+	 * @return	bool	TRUE when the snapshot was rebuilt, FALSE when prerequisites are missing
+	 */
+	public function populate_previous_nonfollowers_from_draw($lottery_id)
+	{
+		$this->load->model('lotteries_m');
+		$lottery = $this->lotteries_m->get($lottery_id);
+		if (!$lottery) return FALSE;
+
+		$table_name = $this->lotteries_m->lotto_table_convert($lottery->lottery_name);
+		if (!$this->lotteries_m->lotto_table_exists($table_name)) return FALSE;
+
+		// The followers row carries the authoritative snapshot draw id
+		$followers_row = $this->db->where('lottery_id', $lottery_id)->get('lottery_followers')->row_array();
+		if (!$followers_row || empty($followers_row['prev_draw_id'])) return FALSE;
+		$prev_draw_id = (int) $followers_row['prev_draw_id'];
+
+		$nonfollowers_row = $this->db->where('lottery_id', $lottery_id)->get('lottery_nonfollowers')->row_array();
+		if (!$nonfollowers_row) return FALSE;
+
+		$prev_draw = $this->lotteries_m->get_draw_by_id($table_name, $prev_draw_id);
+		if (!$prev_draw) return FALSE;
+		$prev_draw = (array) $prev_draw;
+
+		$range          = isset($followers_row['range']) ? (int) $followers_row['range'] : 100;
+		$extra_included = isset($followers_row['extra_included']) ? (int) $followers_row['extra_included'] : 0;
+		$extra_draws    = isset($followers_row['extra_draws']) ? (int) $followers_row['extra_draws'] : 0;
+		$duple          = !empty($lottery->duplicate_extra_ball);
+		$max_ball       = $lottery->maximum_ball;
+		$mx_extra       = ($duple ? $lottery->maximum_extra_ball : $max_ball);
+
+		// Limiting the window to draws on/before the previous draw reproduces the calculation
+		// exactly as it ran when the previous draw was the latest draw
+		$str_nonfollowers = $this->nonfollowers_calculate(
+			$table_name, $prev_draw, $lottery->balls_drawn, $extra_included,
+			$extra_draws, $range, $max_ball, $prev_draw['draw_date'], $duple, $mx_extra
+		);
+
+		if ($str_nonfollowers === '') return FALSE;
+
+		$this->db->where('lottery_id', $lottery_id)->update('lottery_nonfollowers', array(
+			'prev_lottery_nonfollowers' => $str_nonfollowers,
+			'prev_draw_id'              => $prev_draw_id
+		));
+
+		$this->cache->delete($this->generate_cache_key('nonfollowers', $lottery_id));
+		log_message('info', "Rebuilt prev_lottery_nonfollowers for lottery $lottery_id from draw $prev_draw_id");
+		return TRUE;
+	}
+
 	/**
 	 * Calculate followers for a specific draw (used for populating previous data)
 	 */
@@ -3010,13 +3071,18 @@ class Statistics_m extends MY_Model
 			// Before updating, save current data as previous data
 			$current = $this->db->where('lottery_id', $data['lottery_id'])->get('lottery_nonfollowers')->row_array();
 			if ($current) {
+				// Only snapshot current -> prev when the draw has actually advanced. Re-saves for the
+				// SAME draw (range/checkbox changes, forced recalcs) must NOT overwrite the snapshot,
+				// otherwise prev_* ends up describing the current draw instead of the previous one.
+				$draw_advanced = (isset($data['draw_id']) && isset($current['draw_id'])
+					&& $current['draw_id'] > 0 && $data['draw_id'] != $current['draw_id']);
 				// Only save as previous if current data is valid (not empty and draw_id > 0)
 				// After a reset, lottery_nonfollowers is '' and draw_id is 0, which shouldn't be saved as "previous"
-				if (!empty($current['lottery_nonfollowers']) && isset($current['draw_id']) && $current['draw_id'] > 0) {
+				if ($draw_advanced && !empty($current['lottery_nonfollowers'])) {
 					$data['prev_lottery_nonfollowers'] = $current['lottery_nonfollowers'];
 					$data['prev_draw_id'] = $current['draw_id'];
 				} else {
-					// Current data is invalid (reset state), preserve existing prev_* values if they exist
+					// Same-draw re-save or reset state: preserve existing prev_* values if they exist
 					if (isset($current['prev_lottery_nonfollowers'])) {
 						$data['prev_lottery_nonfollowers'] = $current['prev_lottery_nonfollowers'];
 					}
@@ -8347,13 +8413,17 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 		// Before deleting, save current data as previous data
 		$current = $this->db->where('lottery_id', $lottery_id)->get('lottery_followers')->row_array();
 		if ($current) {
+			// Only snapshot current -> prev when the draw has actually advanced. Re-saves for the
+			// SAME draw must NOT overwrite the snapshot with current-draw data.
+			$draw_advanced = (isset($current['draw_id']) && $current['draw_id'] > 0
+				&& $latest_draw_id != $current['draw_id']);
 			// Only save as previous if current data is valid (not empty and draw_id > 0)
 			// After a reset, lottery_followers is '' and draw_id is 0, which shouldn't be saved as "previous"
-			if (!empty($current['lottery_followers']) && isset($current['draw_id']) && $current['draw_id'] > 0) {
+			if ($draw_advanced && !empty($current['lottery_followers'])) {
 				$save_data['prev_lottery_followers'] = $current['lottery_followers'];
 				$save_data['prev_draw_id'] = $current['draw_id'];
 			} else {
-				// Current data is invalid (reset state), preserve existing prev_* values if they exist
+				// Same-draw re-save or reset state: preserve existing prev_* values if they exist
 				if (isset($current['prev_lottery_followers']) && !empty($current['prev_lottery_followers'])) {
 					$save_data['prev_lottery_followers'] = $current['prev_lottery_followers'];
 				}
