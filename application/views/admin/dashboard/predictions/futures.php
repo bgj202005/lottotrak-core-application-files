@@ -1276,16 +1276,21 @@
 											<tbody>
 												<tr>
 													<td data-label="Overdues" style="width: 1%; white-space: nowrap;">
-														<?php 
-														$overdues_options = [
-															'ALL' => 'ALL',
-															'0' => '0',
-															'1' => '1',
-															'2' => '2',
-															'3' => '3'
-														];
+														<?php
+														$overdue_dropdown = $this->statistics_m->overdue_dropdown(
+															$lottery->id, $lottery->balls_drawn, $lottery->duplicate_extra_ball,
+															isset($lottery->last_drawn['id']) ? $lottery->last_drawn['id'] : NULL
+														);
+														if (isset($selected_overdues) && ctype_digit((string) $selected_overdues)
+															&& (int) $selected_overdues <= (int) $lottery->balls_drawn
+															&& !isset($overdue_dropdown['options'][$selected_overdues])) {
+															$overdue_dropdown['options'][$selected_overdues] = $selected_overdues;
+														}
 														?>
-														<?= form_dropdown('overdues', $overdues_options, isset($selected_overdues) ? $selected_overdues : 'ALL', 'class="form-control" id="overdues" style="width: auto;"') ?>
+														<?= form_dropdown('overdues', $overdue_dropdown['options'], isset($selected_overdues) ? $selected_overdues : 'ALL', 'class="form-control" id="overdues" style="width: auto;"') ?>
+														<?php if ($overdue_dropdown['message'] !== ''): ?>
+															<small><?= html_escape($overdue_dropdown['message']) ?></small>
+														<?php endif; ?>
 													</td>
 													<td data-label="Repeaters" style="width: 1%; white-space: nowrap;">
 														<?= form_dropdown('repeaters', isset($lottery->repeaters) ? $lottery->repeaters : [],  isset($selected_repeaters) ? $selected_repeaters : '', 'class="form-control" style="width: auto;"') ?>

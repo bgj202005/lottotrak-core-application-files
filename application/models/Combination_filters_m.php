@@ -778,7 +778,7 @@ class Combination_filters_m extends MY_Model
                         return false;
                     }
                 } else {
-                    // 1, 2, or 3 = Filter ONLY combinations with exactly that many overdue numbers
+                    // Filter ONLY combinations with exactly that many overdue numbers
                     if ($overdue_count !== $expected_overdue_count) {
                         return false;
                     }

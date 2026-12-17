@@ -2904,6 +2904,11 @@ class Statistics extends Admin_Controller {
 		{
 			$draw_id = $this->statistics_m->last_id($tbl_name);
 			$needs_update = $this->statistics_m->recalc_update($id, $draw_id);
+			$overdue_hwc = $this->statistics_m->h_w_c_exists($id);
+			$overdue_needs_update = !$this->statistics_m->overdue_history_current(
+				$overdue_hwc, $this->data['lottery']->balls_drawn,
+				$this->data['lottery']->duplicate_extra_ball, $draw_id
+			);
 			
 			// Also check if followers data was specifically reset (cleared but record exists)
 			$followers_reset = FALSE;
@@ -2912,7 +2917,13 @@ class Statistics extends Admin_Controller {
 				$followers_reset = TRUE;
 			}
 			
-			if($needs_update || $followers_reset) // Second, if a new draw has been entered or manually entered, or followers were reset, return true to recalc //
+			if (!$needs_update && !$followers_reset && $overdue_needs_update) {
+				$this->statistics_m->save_overdue_history(
+					$tbl_name, $id, $this->data['lottery']->balls_drawn,
+					$this->data['lottery']->duplicate_extra_ball
+				);
+				$recalc = TRUE;
+			} elseif($needs_update || $followers_reset)
 			{
 				$recalc = TRUE;
 				
@@ -3139,6 +3150,7 @@ class Statistics extends Admin_Controller {
 					'dupextra' => '',
 					'dupextra_last' => '',
 					'overdue' => '',
+					'overdue_history' => NULL,
 					'draw_id' => 0,  // Clear draw_id to force recalculation
 					'draw_id_last' => 0
 				);
@@ -3501,6 +3513,7 @@ class Statistics extends Admin_Controller {
 	 $_pd_xtra_drws = (!is_null($h_w_c) ? $h_w_c['extra_draws']    : (isset($lotto->extra_draws)    ? $lotto->extra_draws    : 0));
 	 $this->statistics_m->hwc_store_draw_patterns(
 	 	$tbl, $drawn, $_pd_xtra_inc, $_pd_xtra_drws, $new_range, $w_start, $c_start, $blnduplicate);
+	 $this->statistics_m->save_overdue_history($tbl, $id, $drawn, $blnduplicate);
 	 
 	 // Reload last_drawn to get the updated h_w_c value from database
 	 $lotto->last_drawn = (array) $this->lotteries_m->last_draw_db($tbl);

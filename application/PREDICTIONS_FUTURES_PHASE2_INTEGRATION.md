@@ -3,6 +3,23 @@
 ## Overview
 The Phase 2 self-learning position selection has been successfully integrated into the Prediction Futures system. Predictions now use intelligent win rate-based selection instead of simple occurrence counting.
 
+## Overdue dropdown
+
+After applying migration `20261217120000` and running ReCalc, the Futures
+Overdues dropdown shows how many of the last configured H-W-C range of draws
+contained each number of overdue main balls. Results are ordered by frequency;
+the submitted value remains the number of overdue balls, not the frequency.
+Each tested draw uses the full preceding range, so fewer draws are tested when
+there is insufficient prior history. With All Draws selected there is no full
+prior range, so historical counts are unavailable.
+
+The average interval is the configured range divided by the ball's occurrences
+in the preceding range, rounded to the nearest whole number. A ball is overdue
+when its skips exceed that interval. H-W-C extra-ball and extra-draw settings
+also apply to the historical calculation. The current overdue list is unchanged;
+the historical totals are stored separately in `lottery_h_w_c.overdue_history`.
+After changing the range or extra settings, run ReCalc again to refresh them.
+
 ## What Changed
 
 ### 1. Data Loading

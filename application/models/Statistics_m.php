@@ -1079,6 +1079,116 @@ class Statistics_m extends MY_Model
 	}
 
 	/**
+	 * Count overdue main balls in each draw against the full preceding window.
+	 * $draws must be in chronological order and contain at most two windows.
+	 */
+	public function overdue_draw_counts($draws, $picks, $bonus, $duplicate, $range)
+	{
+		$range = (int) $range;
+		if ($range < 1) {
+			throw new InvalidArgumentException('Overdue history requires a positive draw range.');
+		}
+
+		$counts = array_fill(0, $picks + 1, 0);
+		$frequencies = $positions = $skip_frequencies = $skip_positions = array();
+		$total = count($draws);
+		if ($total <= $range) return $counts;
+		for ($i = 0; $i < min($range, $total); $i++) {
+			$this->_hwc_window_add($draws[$i], $i, $picks, $bonus, $duplicate, $frequencies, $positions);
+			// The existing overdue calculation includes the extra ball in last-seen skips,
+			// even when an independent extra is excluded from H-W-C frequencies.
+			$this->_hwc_window_add($draws[$i], $i, $picks, $bonus, FALSE, $skip_frequencies, $skip_positions);
+		}
+
+		for ($i = $range; $i < $total; $i++) {
+			$hits = 0;
+			for ($ball = 1; $ball <= $picks; $ball++) {
+				$number = (int) $draws[$i]['ball'.$ball];
+				if (isset($frequencies[$number], $skip_positions[$number])) {
+					$last = end($skip_positions[$number]);
+					$skips = $i - $last - 1;
+					$average = (int) round($range / $frequencies[$number]);
+					if ($skips > $average) $hits++;
+				}
+			}
+			$counts[$hits]++;
+
+			$this->_hwc_window_add($draws[$i], $i, $picks, $bonus, $duplicate, $frequencies, $positions);
+			$this->_hwc_window_remove($draws[$i - $range], $i - $range, $picks, $bonus, $duplicate, $frequencies, $positions);
+			$this->_hwc_window_add($draws[$i], $i, $picks, $bonus, FALSE, $skip_frequencies, $skip_positions);
+			$this->_hwc_window_remove($draws[$i - $range], $i - $range, $picks, $bonus, FALSE, $skip_frequencies, $skip_positions);
+		}
+		return $counts;
+	}
+
+	public function overdue_history_current($hwc, $picks, $duplicate, $draw_id = NULL)
+	{
+		if (empty($hwc['overdue_history'])) return FALSE;
+		$history = json_decode($hwc['overdue_history'], TRUE);
+		if (!is_array($history) || !isset($history['draw_id'], $history['range'], $history['extra_included'],
+			$history['extra_draws'], $history['picks'], $history['duplicate'], $history['counts'])) return FALSE;
+		foreach (array('draw_id', 'range', 'extra_included', 'extra_draws') as $key) {
+			if (!isset($hwc[$key]) || (int) $history[$key] !== (int) $hwc[$key]) return FALSE;
+		}
+		return ($draw_id === NULL || (int) $draw_id === (int) $history['draw_id'])
+			&& (int) $history['picks'] === (int) $picks
+			&& (int) $history['duplicate'] === (int) $duplicate
+			&& is_array($history['counts']) && count($history['counts']) === (int) $picks + 1;
+	}
+
+	public function save_overdue_history($table, $lottery_id, $picks, $duplicate)
+	{
+		$hwc = $this->h_w_c_exists($lottery_id);
+		if (!$hwc) throw new RuntimeException('H-W-C data is required to calculate overdue history.');
+		$range = (int) $hwc['range'];
+		if ($range < 1) throw new InvalidArgumentException('Overdue history requires a positive draw range.');
+
+		$this->db->reset_query();
+		if (!$hwc['extra_draws']) $this->db->where('extra <>', 0);
+		$query = $this->db->order_by('draw_date', 'DESC')->order_by('id', 'DESC')
+			->limit($range * 2)->get($table);
+		if ($query === FALSE) throw new RuntimeException('Unable to read draws for overdue history.');
+		$draws = array_reverse($query->result_array());
+		$counts = $this->overdue_draw_counts($draws, (int) $picks, $hwc['extra_included'], $duplicate, $range);
+		$history = array(
+			'draw_id' => (int) $hwc['draw_id'],
+			'range' => $range,
+			'extra_included' => (int) $hwc['extra_included'],
+			'extra_draws' => (int) $hwc['extra_draws'],
+			'picks' => (int) $picks,
+			'duplicate' => (int) $duplicate,
+			'counts' => $counts
+		);
+		$this->db->where('lottery_id', $lottery_id);
+		if (!$this->db->update('lottery_h_w_c', array('overdue_history' => json_encode($history)))) {
+			throw new RuntimeException('Unable to save overdue history.');
+		}
+		$this->clear_hwc_cache($lottery_id);
+	}
+
+	public function overdue_dropdown($lottery_id, $picks, $duplicate, $draw_id = NULL)
+	{
+		$hwc = $this->h_w_c_exists($lottery_id);
+		$options = array('ALL' => 'ALL', 0 => '0', 1 => '1', 2 => '2', 3 => '3');
+		if (!$this->overdue_history_current($hwc, $picks, $duplicate, $draw_id)) {
+			return array('options' => $options, 'message' => 'ReCalc required.');
+		}
+		$history = json_decode($hwc['overdue_history'], TRUE);
+		$counts = $history['counts'];
+		$tested = array_sum($counts);
+		if (!$tested) {
+			return array('options' => $options, 'message' => 'No draws have a full prior range for overdue counts.');
+		}
+		foreach ($counts as $number => $count) {
+			if ($number > 3 && !$count) unset($counts[$number]);
+		}
+		arsort($counts, SORT_NUMERIC);
+		$options = array('ALL' => 'ALL');
+		foreach ($counts as $number => $count) $options[$number] = $number.' ('.$count.')';
+		return array('options' => $options, 'message' => '');
+	}
+
+	/**
 	 * If existing Record for the h_w_c table exist
 	 * 
 	 * @param	integer	$id		Lottery ID of current Lottery
