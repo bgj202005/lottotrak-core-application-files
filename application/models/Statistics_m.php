@@ -5,6 +5,7 @@ class Statistics_m extends MY_Model
 {
 	protected $_table_name = 'lottery_stats';
 	protected $_order_by = 'id';
+	const OVERDUE_HISTORY_VERSION = 3;
 	
 	// Properties for enhanced follower calculation
 	private $followers_data = array();
@@ -1079,44 +1080,48 @@ class Statistics_m extends MY_Model
 	}
 
 	/**
-	 * Count overdue main balls in each draw against the full preceding window.
-	 * $draws must be in chronological order and contain at most two windows.
+	 * Count overdue main balls in the last $test_range draws.
+	 * $draws must be chronological; $range is the maximum preceding window size.
 	 */
-	public function overdue_draw_counts($draws, $picks, $bonus, $duplicate, $range)
+	public function overdue_draw_counts($draws, $picks, $bonus, $duplicate, $range, $test_range)
 	{
 		$range = (int) $range;
-		if ($range < 1) {
-			throw new InvalidArgumentException('Overdue history requires a positive draw range.');
+		$test_range = (int) $test_range;
+		if ($range < 1 || $test_range < 1) {
+			throw new InvalidArgumentException('Overdue history requires positive draw ranges.');
 		}
 
 		$counts = array_fill(0, $picks + 1, 0);
 		$frequencies = $positions = $skip_frequencies = $skip_positions = array();
 		$total = count($draws);
-		if ($total <= $range) return $counts;
-		for ($i = 0; $i < min($range, $total); $i++) {
+		$start = max(0, $total - $test_range);
+		for ($i = max(0, $start - $range); $i < $start; $i++) {
 			$this->_hwc_window_add($draws[$i], $i, $picks, $bonus, $duplicate, $frequencies, $positions);
 			// The existing overdue calculation includes the extra ball in last-seen skips,
 			// even when an independent extra is excluded from H-W-C frequencies.
 			$this->_hwc_window_add($draws[$i], $i, $picks, $bonus, FALSE, $skip_frequencies, $skip_positions);
 		}
 
-		for ($i = $range; $i < $total; $i++) {
+		for ($i = $start; $i < $total; $i++) {
 			$hits = 0;
+			$window_size = min($range, $i);
 			for ($ball = 1; $ball <= $picks; $ball++) {
 				$number = (int) $draws[$i]['ball'.$ball];
 				if (isset($frequencies[$number], $skip_positions[$number])) {
 					$last = end($skip_positions[$number]);
 					$skips = $i - $last - 1;
-					$average = (int) round($range / $frequencies[$number]);
+					$average = (int) round($window_size / $frequencies[$number]);
 					if ($skips > $average) $hits++;
 				}
 			}
 			$counts[$hits]++;
 
 			$this->_hwc_window_add($draws[$i], $i, $picks, $bonus, $duplicate, $frequencies, $positions);
-			$this->_hwc_window_remove($draws[$i - $range], $i - $range, $picks, $bonus, $duplicate, $frequencies, $positions);
 			$this->_hwc_window_add($draws[$i], $i, $picks, $bonus, FALSE, $skip_frequencies, $skip_positions);
-			$this->_hwc_window_remove($draws[$i - $range], $i - $range, $picks, $bonus, FALSE, $skip_frequencies, $skip_positions);
+			if ($i >= $range) {
+				$this->_hwc_window_remove($draws[$i - $range], $i - $range, $picks, $bonus, $duplicate, $frequencies, $positions);
+				$this->_hwc_window_remove($draws[$i - $range], $i - $range, $picks, $bonus, FALSE, $skip_frequencies, $skip_positions);
+			}
 		}
 		return $counts;
 	}
@@ -1125,8 +1130,9 @@ class Statistics_m extends MY_Model
 	{
 		if (empty($hwc['overdue_history'])) return FALSE;
 		$history = json_decode($hwc['overdue_history'], TRUE);
-		if (!is_array($history) || !isset($history['draw_id'], $history['range'], $history['extra_included'],
+		if (!is_array($history) || !isset($history['version'], $history['draw_id'], $history['range'], $history['extra_included'],
 			$history['extra_draws'], $history['picks'], $history['duplicate'], $history['counts'])) return FALSE;
+		if ((int) $history['version'] !== self::OVERDUE_HISTORY_VERSION) return FALSE;
 		foreach (array('draw_id', 'range', 'extra_included', 'extra_draws') as $key) {
 			if (!isset($hwc[$key]) || (int) $history[$key] !== (int) $hwc[$key]) return FALSE;
 		}
@@ -1149,8 +1155,9 @@ class Statistics_m extends MY_Model
 			->limit($range * 2)->get($table);
 		if ($query === FALSE) throw new RuntimeException('Unable to read draws for overdue history.');
 		$draws = array_reverse($query->result_array());
-		$counts = $this->overdue_draw_counts($draws, (int) $picks, $hwc['extra_included'], $duplicate, $range);
+		$counts = $this->overdue_draw_counts($draws, (int) $picks, $hwc['extra_included'], $duplicate, $range, $range);
 		$history = array(
+			'version' => self::OVERDUE_HISTORY_VERSION,
 			'draw_id' => (int) $hwc['draw_id'],
 			'range' => $range,
 			'extra_included' => (int) $hwc['extra_included'],
@@ -1177,7 +1184,7 @@ class Statistics_m extends MY_Model
 		$counts = $history['counts'];
 		$tested = array_sum($counts);
 		if (!$tested) {
-			return array('options' => $options, 'message' => 'No draws have a full prior range for overdue counts.');
+			return array('options' => $options, 'message' => '');
 		}
 		foreach ($counts as $number => $count) {
 			if ($number > 3 && !$count) unset($counts[$number]);

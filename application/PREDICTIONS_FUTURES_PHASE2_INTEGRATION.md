@@ -6,15 +6,18 @@ The Phase 2 self-learning position selection has been successfully integrated in
 ## Overdue dropdown
 
 After applying migration `20261217120000` and running ReCalc, the Futures
-Overdues dropdown shows how many of the last configured H-W-C range of draws
-contained each number of overdue main balls. Results are ordered by frequency;
-the submitted value remains the number of overdue balls, not the frequency.
-Each tested draw uses the full preceding range, so fewer draws are tested when
-there is insufficient prior history. With All Draws selected there is no full
-prior range, so historical counts are unavailable.
+Overdues dropdown tests the selected H-W-C range of eligible draws against a
+rolling window of up to that many preceding eligible draws. For example, a
+100-draw range tests the latest 100 draws using up to 100 earlier draws for
+each test. When less prior history exists, it uses the available earlier draws;
+the first eligible draw counts as zero overdue numbers. All Draws tests every
+eligible draw and grows as new eligible draws are added. The Prediction Start
+Range controls the minimum draws required for ReCalc.
+Results are ordered by frequency; the submitted value remains the number of
+overdue balls, not the frequency.
 
-The average interval is the configured range divided by the ball's occurrences
-in the preceding range, rounded to the nearest whole number. A ball is overdue
+The average interval is the history window size divided by the ball's occurrences
+in that window, rounded to the nearest whole number. A ball is overdue
 when its skips exceed that interval. H-W-C extra-ball and extra-draw settings
 also apply to the historical calculation. The current overdue list is unchanged;
 the historical totals are stored separately in `lottery_h_w_c.overdue_history`.
