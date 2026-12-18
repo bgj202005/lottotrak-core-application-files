@@ -21,7 +21,8 @@ in that window, rounded to the nearest whole number. A ball is overdue
 when its skips exceed that interval. H-W-C extra-ball and extra-draw settings
 also apply to the historical calculation. The current overdue list is unchanged;
 the historical totals are stored separately in `lottery_h_w_c.overdue_history`.
-After changing the range or extra settings, run ReCalc again to refresh them.
+Changing the H-W-C range or extra settings refreshes these totals. Run ReCalc
+after a new draw to update the lottery statistics.
 
 ## What Changed
 

@@ -2385,6 +2385,12 @@ class Statistics extends Admin_Controller {
 				$hot_count, $warm_count, $cold_count,
 				$this->data['lottery']->extra_included, $this->data['lottery']->extra_draws);
 		}
+		$current_hwc = $this->statistics_m->h_w_c_exists($id);
+		if ($current_hwc && isset($this->data['lottery']->last_drawn['id'])
+			&& (int) $current_hwc['draw_id'] === (int) $this->data['lottery']->last_drawn['id']
+			&& !$this->statistics_m->overdue_history_current($current_hwc, $drawn, $blnduplicate)) {
+			$this->statistics_m->save_overdue_history($tbl_name, $id, $drawn, $blnduplicate);
+		}
 		$hots = explode(",", $strhots); // Convert to Arrays
 		$warms = explode(",", $strwarms); 
 		$colds = explode(",", $strcolds); 
