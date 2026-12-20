@@ -6252,14 +6252,14 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 
 	/**
 	* Copy the current lottery_numbers / extra_numbers into prev_lottery_numbers / prev_extra_numbers.
-	* Called before regenerating a followers-only prediction (e.g. during ReCalc) so the history
-	* page can show which numbers were predicted before the latest draw.
-	* Does nothing if lottery_numbers is empty.
+	* Called before recalculating follower data for a new draw. Same-draw recalculations and
+	* reset rows (draw_id = 0) preserve the previous prediction and its trigger metadata.
 	*
 	* @param	integer $lottery_id
+	* @param	integer $draw_id Latest draw ID
 	* @return   void
 	*/
-	public function followers_prediction_snapshot($lottery_id)
+	public function followers_prediction_snapshot($lottery_id, $draw_id)
 	{
 		// Bypass cache — read directly from DB so we always get the live lottery_numbers value
 		$query = $this->db->where('lottery_id', $lottery_id)
@@ -6268,6 +6268,9 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 		$row = $query->row_array();
 		if (empty($row) || empty($row['lottery_numbers'])) {
 			return; // Nothing to snapshot
+		}
+		if (empty($row['draw_id']) || (int) $row['draw_id'] >= (int) $draw_id) {
+			return;
 		}
 		// Check predictions against the latest draw BEFORE snapshotting (same draw they were made for)
 		$extra_preds = isset($row['extra_numbers']) ? $row['extra_numbers'] : null;

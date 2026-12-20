@@ -3633,6 +3633,7 @@ class Statistics extends Admin_Controller {
 		// 1. Check for a record for the current lottery in the friends table
 		$followers = $this->statistics_m->followers_exists($id);		// Existing follower row 
 		$nonfollowers = $this->statistics_m->nonfollowers_exists($id);	// Non Follower existing row
+		$this->statistics_m->followers_prediction_snapshot($id, $lotto->last_drawn['id']);
 		$outofrange = FALSE; // default is not out of range for the prize pool
 		$max = $this->data['lottery']->maximum_ball;
 		$mx_extra = ($blnduplicate ? $this->data['lottery']->maximum_extra_ball : $max);
@@ -4104,13 +4105,6 @@ class Statistics extends Admin_Controller {
 		if (empty($follower_select)) {
 			// No valid selection saved, nothing to regenerate
 			return;
-		}
-		
-		// STEP 1: Take snapshot of current prediction before generating new one
-		// This moves lottery_numbers to prev_lottery_numbers with metadata
-		if (!empty($followers_record['lottery_numbers'])) {
-			$this->statistics_m->followers_prediction_snapshot($id);
-			log_message('info', "Took snapshot of followers prediction for lottery_id={$id}");
 		}
 		
 		// STEP 2: Load required models if not already loaded
