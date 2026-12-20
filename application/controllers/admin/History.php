@@ -1124,6 +1124,14 @@ class History extends Admin_Controller {
 		$this->data['lottery']->last_drawn['range'] = $range;
 		
 		// Extract previous draw followers/nonfollowers data for display
+		$this->data['prev_followers_recovery_failed'] = false;
+		if ($followers && (empty($followers['prev_lottery_followers']) || empty($followers['prev_draw_id']))) {
+			if ($this->statistics_m->populate_previous_followers_from_draw($id, $followers)) {
+				$followers = $this->statistics_m->followers_exists($id);
+			} else {
+				$this->data['prev_followers_recovery_failed'] = true;
+			}
+		}
 		$prev_followers_data = null;
 		$prev_nonfollowers_data = null;
 		if ($followers && isset($followers['prev_lottery_followers']) && $followers['prev_lottery_followers']) {

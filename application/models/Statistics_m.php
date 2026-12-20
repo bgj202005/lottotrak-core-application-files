@@ -1862,21 +1862,11 @@ class Statistics_m extends MY_Model
 			$this->db->where('lottery_id', $data['lottery_id']);
 			$this->db->update('lottery_followers');
 			
-			// After update, check if prev_* fields are still NULL and populate them
-			// This handles the case where Reset was done and first ReCalc has no previous data
-			$updated = $this->db->where('lottery_id', $data['lottery_id'])->get('lottery_followers')->row_array();
-			log_message('error', "follower_data_save UPDATE check - lottery_id: {$data['lottery_id']}");
-			log_message('error', "  prev_lottery_followers empty? " . (empty($updated['prev_lottery_followers']) ? 'YES' : 'NO'));
-			log_message('error', "  prev_draw_id value: " . (isset($updated['prev_draw_id']) ? $updated['prev_draw_id'] : 'NOT SET'));
-			log_message('error', "  prev_draw_id falsy? " . (!$updated['prev_draw_id'] ? 'YES' : 'NO'));
-			
-			if ($updated && (empty($updated['prev_lottery_followers']) || !$updated['prev_draw_id'])) {
-				// prev_* are NULL/empty, try to populate from previous draw
-				log_message('error', "Lottery {$data['lottery_id']}: TRIGGERING auto-populate from previous draw");
-				$this->populate_previous_followers_from_draw($data['lottery_id'], $updated);
-			} else {
-				log_message('error', "Lottery {$data['lottery_id']}: NOT triggering auto-populate");
-			}
+		}
+
+		$updated = $this->db->where('lottery_id', $data['lottery_id'])->get('lottery_followers')->row_array();
+		if ($updated && (empty($updated['prev_lottery_followers']) || empty($updated['prev_draw_id']))) {
+			$this->populate_previous_followers_from_draw($data['lottery_id'], $updated);
 		}
 		
 		// CRITICAL: Clear cache after saving to ensure fresh data is retrieved
@@ -1891,17 +1881,21 @@ class Statistics_m extends MY_Model
 	 * @param int $lottery_id Lottery ID
 	 * @param array $current Current followers row
 	 */
-	private function populate_previous_followers_from_draw($lottery_id, $current)
+	public function populate_previous_followers_from_draw($lottery_id, $current)
 	{
 		// Get lottery info to get table name
 		$this->load->model('lotteries_m');
 		$lottery = $this->lotteries_m->get($lottery_id);
 		if (!$lottery) {
 			log_message('error', "Cannot populate prev_* - lottery $lottery_id not found");
-			return;
+			return FALSE;
 		}
 		
-		$table_name = $lottery->table_name;
+		$table_name = $this->lotteries_m->lotto_table_convert($lottery->lottery_name);
+		if (empty($current['draw_id']) || !$this->lotteries_m->lotto_table_exists($table_name)) {
+			log_message('error', "Cannot populate previous followers for lottery $lottery_id: draw or table missing");
+			return FALSE;
+		}
 		$range = isset($current['range']) ? $current['range'] : 100;
 		$extra_included = isset($current['extra_included']) ? $current['extra_included'] : 0;
 		$extra_draws = isset($current['extra_draws']) ? $current['extra_draws'] : 0;
@@ -1910,39 +1904,42 @@ class Statistics_m extends MY_Model
 		$prev_draw = $this->lotteries_m->get_previous_draw($table_name, $current['draw_id']);
 		if (!$prev_draw) {
 			log_message('info', "Cannot populate prev_* - no previous draw found before draw_id {$current['draw_id']}");
-			return;
+			return FALSE;
 		}
 		
 		// Calculate followers for the previous draw using the same range
 		log_message('info', "Calculating followers for previous draw {$prev_draw->id} to populate prev_* fields");
 		
-		// Use the same logic as normal followers calculation but for the previous draw
-		$prev_followers = $this->calculate_followers_for_specific_draw(
+		$prev_followers = $this->followers_calculate(
 			$table_name,
-			$lottery_id, 
-			$prev_draw->id,
-			$range,
+			(array) $prev_draw,
+			$lottery->balls_drawn,
 			$extra_included,
 			$extra_draws,
-			$lottery->balls_drawn,
-			$lottery->duple_bonus,
-			$lottery->max_number,
-			$lottery->max_bonus
+			$range,
+			$prev_draw->draw_date,
+			!empty($lottery->duplicate_extra_ball)
 		);
 		
-		if ($prev_followers && !empty($prev_followers['lottery_followers'])) {
+		if ($prev_followers !== '') {
 			// Update with previous data
 			$update_data = array(
-				'prev_lottery_followers' => $prev_followers['lottery_followers'],
+				'prev_lottery_followers' => $prev_followers,
 				'prev_draw_id' => $prev_draw->id
 			);
-			$this->db->where('lottery_id', $lottery_id)->update('lottery_followers', $update_data);
+			if (!$this->db->where('lottery_id', $lottery_id)->update('lottery_followers', $update_data)) {
+				log_message('error', "Cannot save previous followers for lottery $lottery_id");
+				return FALSE;
+			}
 			log_message('info', "Successfully populated prev_* fields for lottery $lottery_id with draw {$prev_draw->id}");
 			
 			// Clear cache
 			$cache_key = $this->generate_cache_key('followers', $lottery_id);
 			$this->cache->delete($cache_key);
+			return TRUE;
 		}
+		log_message('error', "Cannot calculate previous followers for lottery $lottery_id");
+		return FALSE;
 	}
 	
 	/**
@@ -2001,63 +1998,6 @@ class Statistics_m extends MY_Model
 		return TRUE;
 	}
 
-	/**
-	 * Calculate followers for a specific draw (used for populating previous data)
-	 */
-	private function calculate_followers_for_specific_draw($table_name, $lottery_id, $draw_id, $range, $extra_included, $extra_draws, $balls_drawn, $duple_bonus, $max_number, $max_bonus)
-	{
-		// Get draws up to and including the specified draw_id
-		$query = $this->db->select('*')
-			->where('id <=', $draw_id)
-			->order_by('id', 'DESC')
-			->limit($range)
-			->get($table_name);
-		
-		if ($query->num_rows() < $range) {
-			log_message('info', "Not enough draws to calculate previous followers (need $range, have {$query->num_rows()})");
-			return null;
-		}
-		
-		$draws = $query->result_array();
-		
-		// Calculate followers using the same logic as normal calculation
-		$followers = array();
-		
-		// Initialize all possible numbers
-		for ($i = 1; $i <= $max_number; $i++) {
-			$followers[$i] = 0;
-		}
-		
-		// Count occurrences in the range
-		foreach ($draws as $draw) {
-			for ($b = 1; $b <= $balls_drawn; $b++) {
-				$ball_field = 'ball' . $b;
-				if (isset($draw[$ball_field]) && $draw[$ball_field] > 0) {
-					$followers[$draw[$ball_field]]++;
-				}
-			}
-			
-			// Extra ball if included
-			if ($extra_included && isset($draw['extra']) && $draw['extra'] > 0) {
-				// For extra ball, use separate array if duple_bonus is false
-				// For now, simplified version
-			}
-		}
-		
-		// Format as string (simplified - just the counts)
-		$follower_string = '';
-		foreach ($followers as $num => $count) {
-			if ($count > 0) {
-				$follower_string .= "$num:$count,";
-			}
-		}
-		$follower_string = rtrim($follower_string, ',');
-		
-		return array(
-			'lottery_followers' => $follower_string,
-			'draw_id' => $draw_id
-		);
-	}
 	/**
 	 * Sliding window follower calculation - incrementally update followers by removing oldest draw and adding newest
 	 * This is ~50x faster than full recalculation for 100-draw ranges

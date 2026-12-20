@@ -760,6 +760,9 @@
 						// ============================================================
 						// PREVIOUS DRAW FOLLOWERS SUMMARY - Show ALL balls with their followers
 						// ============================================================
+						if(!empty($prev_followers_recovery_failed)): ?>
+						<div class="alert alert-warning mx-3">Previous draw followers could not be reconstructed. Check that a previous draw and follower statistics are available.</div>
+						<?php endif;
 						if(isset($prev_followers_data) && $prev_followers_data && isset($prev_draw) && $prev_draw['exists']): ?>
 						<div style="margin: 30px 20px 20px 20px; padding: 20px; background-color: #f8f9fa; border: 2px solid #007bff; border-radius: 5px;">
 							<h4 class="text-primary mb-3">
