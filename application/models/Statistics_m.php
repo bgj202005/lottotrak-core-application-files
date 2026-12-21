@@ -7021,13 +7021,9 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 	 */
 	public function hwc_store_draw_patterns($table, $picks, $bn, $xtra, $range, $w_bound, $c_bound, $dup)
 	{
-		// $range must stay the FULL window here — $w_bound/$c_bound are the boundary thresholds
-		// computed by the caller for that same full range (matching the live H-W-C snapshot).
-		// Halving $range while keeping full-range boundaries desynced the window size from the
-		// thresholds, corrupting every per-draw H-W-C label (e.g. showing 1-5-0 instead of 2-2-2).
-		// Optimised: single SELECT + PHP sliding-window + one batched UPDATE.
-		// Replaces ~200 queries (100 h_w_c_calculate + 100 UPDATE) with just 2.
-		//
+		$updates = $this->hwc_draw_patterns($table, $picks, $bn, $xtra, $range, $w_bound, $c_bound, $dup);
+		if ($updates === false) return false;
+
 		// Ensure the h_w_c column exists in the draw table before writing to it.
 		$col_check = $this->db->query("SHOW COLUMNS FROM `{$table}` LIKE 'h_w_c'");
 		if ($col_check->num_rows() === 0)
@@ -7039,37 +7035,64 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 		// don't retain stale patterns from a previous (e.g. larger) range.
 		$this->db->query("UPDATE `{$table}` SET `h_w_c` = ''");
 
-		// Always filter extra<>"0" to match hwc_next_draw() iteration logic.
-		// (Lotteries with xtra=1 have no extra=0 rows in practice, so results are identical.)
-		$need = $range * 2;
+		if (!empty($updates)) {
+			$cases = '';
+			$ids   = [];
+			foreach ($updates as $id => $pattern) {
+				$cases .= ' WHEN ' . intval($id) . " THEN '" . $this->db->escape_str($pattern) . "'";
+				$ids[]  = intval($id);
+			}
+			$id_list = implode(',', $ids);
+			return $this->db->query("UPDATE `{$table}` SET `h_w_c` = CASE `id` {$cases} END WHERE `id` IN ({$id_list})");
+		}
+
+		return true;
+	}
+
+	/**
+	 * Return pre-draw H-W-C patterns keyed by draw ID without changing stored data.
+	 * The display count is independent of the ranking window and prediction minimum.
+	 * Short histories use the available preceding draws, as h_w_c_history() does.
+	 *
+	 * @return array|false
+	 */
+	public function hwc_draw_patterns($table, $picks, $bn, $xtra, $range, $w_bound, $c_bound, $dup, $display_range = null)
+	{
+		$range = intval($range);
+		$display_range = ($display_range === null ? $range : intval($display_range));
+		if ($range < 1 || $display_range < 1) {
+			log_message('error', 'H-W-C patterns require positive ranking and display ranges for ' . $table);
+			return false;
+		}
+
+		$need = $range + $display_range;
 		$sql  = 'SELECT * FROM ' . $table
-		      . ' WHERE extra <> "0"'
+		      . (!$xtra ? ' WHERE extra <> "0"' : '')
 		      . ' ORDER BY draw_date DESC, id DESC LIMIT ' . $need;
 		$res  = $this->db->query($sql);
-		if (!$res) return false;
+		if (!$res) {
+			log_message('error', 'Unable to load H-W-C draw history for ' . $table);
+			return false;
+		}
 
 		// Reverse to chronological order (oldest first)
 		$draws = array_reverse($res->result_array());
 		$total = count($draws);
 
-		// Need at least 2 rows: 1 to seed the window + >=1 to classify. Cap the window to
-		// what's actually available so draws still get labeled when the stored/requested
-		// range meets or exceeds the total draw count (e.g. a new lottery under 100 draws).
-		if ($total <= 1) return false;
-		$effective_range = min($range, $total - 1);
+		if ($total <= 1) return array();
+		$start = max(1, $total - $display_range);
+		$window_start = max(0, $start - $range);
 
-		// Build initial ball-count window from draws[0..effective_range-1]
 		$ball_count    = [];  // ball_number => frequency in current window
 		$ball_idx_list = [];  // ball_number => [draw_index, ...] oldest-first
 
-		for ($i = 0; $i < $effective_range; $i++) {
+		for ($i = $window_start; $i < $start; $i++) {
 			$this->_hwc_window_add($draws[$i], $i, $picks, $bn, $dup, $ball_count, $ball_idx_list);
 		}
 
 		$updates = [];
 
-		// Classify draws[effective_range..total-1]
-		for ($i = $effective_range; $i < $total; $i++) {
+		for ($i = $start; $i < $total; $i++) {
 			$draw   = $draws[$i];
 			$sorted = $this->_hwc_window_sort($ball_count, $ball_idx_list, $draws);
 
@@ -7086,24 +7109,14 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 			}
 			$updates[$draw['id']] = "{$h}-{$w}-{$c}";
 
-			// Slide: add current draw to window, remove the oldest draw from window
+			// Grow short histories up to the configured window before removing old draws.
 			$this->_hwc_window_add($draw, $i, $picks, $bn, $dup, $ball_count, $ball_idx_list);
-			$this->_hwc_window_remove($draws[$i - $effective_range], $i - $effective_range, $picks, $bn, $dup, $ball_count, $ball_idx_list);
-		}
-
-		// One batched UPDATE for all classified draws
-		if (!empty($updates)) {
-			$cases = '';
-			$ids   = [];
-			foreach ($updates as $id => $pattern) {
-				$cases .= ' WHEN ' . intval($id) . " THEN '" . $this->db->escape_str($pattern) . "'";
-				$ids[]  = intval($id);
+			if ($i >= $range) {
+				$this->_hwc_window_remove($draws[$i - $range], $i - $range, $picks, $bn, $dup, $ball_count, $ball_idx_list);
 			}
-			$id_list = implode(',', $ids);
-			$this->db->query("UPDATE `{$table}` SET `h_w_c` = CASE `id` {$cases} END WHERE `id` IN ({$id_list})");
 		}
 
-		return true;
+		return $updates;
 	}
 
 	/** Add one draw's balls to the sliding-window counters. */

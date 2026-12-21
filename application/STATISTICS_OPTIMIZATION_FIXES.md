@@ -1,5 +1,18 @@
 # Statistics Optimization - Issue Resolution
 
+## Historical H-W-C display
+
+The standard and AJAX Statistics draw tables calculate per-draw H-W-C patterns
+from the same sliding-window helper used when storing patterns. The displayed
+history is independent of Prediction Start Range (25, 50, or 100) and of the
+H-W-C ranking window. Short histories use all available preceding draws rather
+than labeling only the newest draw. The earliest draw has no preceding history,
+so it remains a dash; draws excluded by the H-W-C extra-draw setting also remain
+dashes. Merely viewing Statistics does not rewrite saved H-W-C data or predictions.
+The Last XX and Last 10 history tallies also classify previously unseen numbers
+as cold, keeping their totals consistent with the individual draw patterns.
+Incomplete saved tallies are refreshed when the H-W-C history page is opened.
+
 ## Problem Identified
 
 When the range was set to 300 draws or greater, the page displayed headings but no draws data was returned. The draws table remained blank.

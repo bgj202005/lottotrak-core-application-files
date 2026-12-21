@@ -291,7 +291,25 @@ class Statistics extends Admin_Controller {
 		// Load H-W-C lookup for per-draw H/W/C pattern column
 		$hwc_raw = $this->statistics_m->h_w_c_exists($id);
 		$this->data['hwc_lookup'] = $this->_parse_hwc_lookup($hwc_raw);
+		if (!empty($this->data['hwc_lookup']) && !empty($this->data['draws'])) {
+			$patterns = $this->_statistics_hwc_patterns($tbl_name, $this->data['lottery'], $hwc_raw, $new_range);
+			if ($patterns === false) {
+				show_error('Unable to load H-W-C draw history. Please try again.');
+				return;
+			}
+			foreach ($this->data['draws'] as $draw) {
+				$draw->h_w_c = isset($patterns[$draw->id]) ? $patterns[$draw->id] : '';
+			}
+		}
 		$this->load->view('admin/_layout_main', $this->data);
+	}
+
+	private function _statistics_hwc_patterns($table, $lottery, $hwc, $display_range)
+	{
+		return $this->statistics_m->hwc_draw_patterns(
+			$table, $lottery->balls_drawn, $hwc['extra_included'], $hwc['extra_draws'],
+			$hwc['range'], $hwc['w'], $hwc['c'], !empty($lottery->duplicate_extra_ball), $display_range
+		);
 	}
 
 	/**
@@ -383,6 +401,14 @@ class Statistics extends Admin_Controller {
 		// Load H-W-C lookup for per-draw classification
 		$hwc_raw_ajax = $this->statistics_m->h_w_c_exists($id);
 		$hwc_lookup_ajax = $this->_parse_hwc_lookup($hwc_raw_ajax);
+		$hwc_patterns = array();
+		if (!empty($hwc_lookup_ajax)) {
+			$hwc_patterns = $this->_statistics_hwc_patterns($tbl_name, $lottery, $hwc_raw_ajax, $effective_range);
+			if ($hwc_patterns === false) {
+				$this->output->set_status_header(500)->set_output(json_encode(['error' => 'Unable to load H-W-C draw history']));
+				return;
+			}
+		}
 		
 		foreach ($draws as $key => $draw) {
 			$next_draw = isset($draws[$key + 1]) ? $draws[$key + 1] : null;
@@ -457,10 +483,9 @@ class Statistics extends Admin_Controller {
 				&& $hwc_lookup_ajax['extra_draws'] == 0
 				&& intval($lottery->extra_ball) == 1
 				&& intval($draw->extra) == 0);
-			// Use pre-computed H-W-C pattern stored in the draw table by recalc_hwc().
-			// This matches the h_w_c page's Last N Draws counts exactly.
+			// Use pre-draw history, including draws outside the stored prediction range.
 			if (!empty($hwc_lookup_ajax) && !$_skip_hwc) {
-				$processed_draw['hwc_pattern'] = (!empty($draw->h_w_c) ? $draw->h_w_c : '-');
+				$processed_draw['hwc_pattern'] = isset($hwc_patterns[$draw->id]) ? $hwc_patterns[$draw->id] : '-';
 			} else {
 				$processed_draw['hwc_pattern'] = '-';
 			}
@@ -2495,6 +2520,13 @@ class Statistics extends Admin_Controller {
 			// A single entry (no comma) means the ball-count parameters were stored instead of pattern frequencies.
 			$_range_corrupted = !empty($hwc_history['h_w_c_range'])
 			                 && strpos($hwc_history['h_w_c_range'], ',') === false;
+			$_history_count = 0;
+			foreach (explode(',', $hwc_history['h_w_c_range']) as $_entry) {
+				$_parts = explode('=', $_entry);
+				if (count($_parts) === 2) $_history_count += intval($_parts[1]);
+			}
+			// Refresh older tallies that dropped draws containing previously unseen numbers.
+			$_range_corrupted = $_range_corrupted || $_history_count != min($new_range, max(0, $all - 1));
 
 			if(($old_range!=$new_range)||($blnheat)||($_range_corrupted))	 // Range has changed OR change in extra draws / extra ball included OR corrupted data
 			{
@@ -2735,8 +2767,8 @@ class Statistics extends Admin_Controller {
 			{
 				$temp = (string)$temp; // Ensure string comparison for in_array()
 				if(in_array($temp, $highs)) $h++;
-				if(in_array($temp, $averages)) $w++;
-				if(in_array($temp, $lows)) $c++;
+				elseif(in_array($temp, $averages)) $w++;
+				else $c++; // Numbers absent from the preceding history are cold.
 			}
 			$lvl = (string)$h.'-'.$w.'-'.$c;
 			if(array_key_exists($lvl, $heats)) {
@@ -2816,8 +2848,8 @@ class Statistics extends Admin_Controller {
 			{
 				$temp = (string)$temp; // Ensure string comparison for in_array()
 				if(in_array($temp, $highs)) $h++;
-				if(in_array($temp, $averages)) $w++;
-				if(in_array($temp, $lows)) $c++;
+				elseif(in_array($temp, $averages)) $w++;
+				else $c++;
 			}
 			$lvl = (string)$h.'-'.$w.'-'.$c;
 			if(array_key_exists($lvl, $heats)) $heats[$lvl]++; 

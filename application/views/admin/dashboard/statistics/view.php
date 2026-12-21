@@ -288,7 +288,7 @@
 					               && intval($lottery->extra_ball) == 1
 					               && intval($draw->extra) == 0);
 					if (!$_hwc_excluded) {
-						// Use pre-computed H-W-C pattern stored in draw table by recalc_hwc()
+						// The controller supplies pre-draw patterns for the displayed history.
 						$_hwc_disp = (!empty($draw->h_w_c) ? $draw->h_w_c : '-');
 					}
 				}
