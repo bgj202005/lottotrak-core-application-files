@@ -1,5 +1,15 @@
 # Statistics Optimization - Issue Resolution
 
+## View Draws settings
+
+Draw Range and Trends of Draws are retained per lottery for the current session,
+including after returning to the Statistics Dashboard and reopening the Stats
+icon. Explicit URL settings override the saved choices. Saved ranges are still
+checked against the available draws, including the trend filter.
+
+Both standard and AJAX-paginated views navigate when the trend checkbox changes,
+so summaries, range options, and saved preferences use the same filtered history.
+
 ## Historical H-W-C display
 
 The standard and AJAX Statistics draw tables calculate per-draw H-W-C patterns

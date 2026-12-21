@@ -180,11 +180,13 @@ class Statistics extends Admin_Controller {
 		
 		// Retrieve the lottery table name for the database
 		$tbl_name = $this->lotteries_m->lotto_table_convert($this->data['lottery']->lottery_name);
-		$this->data['trend'] = 0;
+		$draw_preferences = $this->session->userdata('statistics_draws_preferences') ?: array();
+		$saved_preferences = isset($draw_preferences[$id]) ? $draw_preferences[$id] : array();
+		$this->data['trend'] = !empty($saved_preferences['trend']) ? 1 : 0;
 		$new_range = 0;
-		if (!empty($this->uri->segment(5)&&$this->uri->segment(5)=='1'))
+		if ($this->uri->segment(5) !== NULL)
 		{
-			$this->data['trend'] = 1;
+			$this->data['trend'] = ($this->uri->segment(5) == '1' ? 1 : 0);
 		}
 		if(!empty($this->uri->segment(6))) 
 		{
@@ -206,7 +208,7 @@ class Statistics extends Admin_Controller {
 			$interval = 0;
 		}
 		// Dynamic threshold: 50 once the 50-draw minimum is reached, then 100 (standard) once draws hit 100.
-		$old_range = (!is_null($this->session->userdata('range')) ? $this->session->userdata('range') : (($all < 100) ? min(50, $all) : 100));
+		$old_range = isset($saved_preferences['range']) ? $saved_preferences['range'] : (($all < 100) ? min(50, $all) : 100);
 		if(!$new_range) $new_range = $old_range;	// Database Range
 		if($new_range > $all || $new_range < min(50, $all)) $new_range = (($all < 100) ? min(50, $all) : 100);
 		$sel_range = 1;								// All Defaults
@@ -280,6 +282,8 @@ class Statistics extends Admin_Controller {
 		$this->data['statistics'] = $_stats;
 		$this->data['evensodds'] = $this->statistics_m->evensodds_sum_cached($tbl_name, $this->data['trend']);
 		$this->data['current'] = $this->uri->segment(2); // Sets the Admins Menu Highlighted
+		$draw_preferences[$id] = array('trend' => $this->data['trend'], 'range' => $new_range);
+		$this->session->set_userdata('statistics_draws_preferences', $draw_preferences);
 		$this->session->set_userdata('range', $new_range);
 		$this->session->set_userdata('uri', 'admin/'.$this->data['current'].'/view_draws'.($id ? '/'.$id : ''));
 		$this->data['maintenance'] = $this->maintenance_m->maintenance_check();

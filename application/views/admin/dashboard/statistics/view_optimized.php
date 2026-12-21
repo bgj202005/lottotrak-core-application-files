@@ -316,10 +316,7 @@ class DrawsPagination {
 		
 		// Trends checkbox
 		$('#trends').on('change', function() {
-			// Update trend state and reload data for AJAX pagination
-			drawsPagination.trend = this.checked ? 1 : 0;
-			drawsPagination.currentPage = 1;
-			drawsPagination.loadDraws();
+			location.href = "<?= base_url('admin/statistics/view_draws/'.$lottery->id); ?>/" + (this.checked ? '1' : '0') + '/';
 		});
 	}
 	
