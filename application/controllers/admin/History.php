@@ -281,7 +281,8 @@ class History extends Admin_Controller {
 			|| $glance->historic_sum !== $historic['historic_sum'];
 		/**** At A Glance Statistics Analysis Methods up to the latest draw *****/
 		$this->data['lottery']->last_drawn['trends'] = ((!empty($glance)&&!$bln_chg) ? $glance->trends : $this->history_m->trend_history($drawings, $this->data['lottery']->balls_drawn, $this->data['lottery']->extra_included));
-		$this->data['lottery']->last_drawn['repeats'] = ((!empty($glance)&&!$bln_chg) ? $glance->repeats : $this->history_m->repeat_history($drawings, $this->data['lottery']->balls_drawn, $this->data['lottery']->extra_included));
+		$this->data['lottery']->last_drawn['repeats'] = $this->history_m->repeat_history($drawings, $this->data['lottery']->balls_drawn, $this->data['lottery']->extra_included);
+		$repeats_changed = empty($glance) || $glance->repeats !== $this->data['lottery']->last_drawn['repeats'];
 		$this->data['lottery']->last_drawn['consecutives'] = ((!empty($glance)&&!$bln_chg) ? $glance->consecutives : $this->history_m->consecutive_history($drawings, $this->data['lottery']->balls_drawn, $this->data['lottery']->extra_draws, $this->data['lottery']->extra_included));		
 		$this->data['lottery']->last_drawn['adjacents'] = ((!empty($glance)&&!$bln_chg) ? $glance->adjacents : $this->history_m->adjacents_history($drawings, $this->data['lottery']->balls_drawn));
 		$this->data['lottery']->last_drawn['sums_history'] = ((!empty($glance)&&!$bln_chg) ? $glance->winning_sums : $this->history_m->sums_history($drawings));		
@@ -361,7 +362,7 @@ class History extends Admin_Controller {
 			'extra_included'		=> $this->data['lottery']->extra_included,
 			'extra_draws'			=> $this->data['lottery']->extra_draws
 		); // $aag - At A Glance Data
-		if($bln_chg || $historic_changed)
+		if($bln_chg || $historic_changed || $repeats_changed)
 		{
 			if(!$this->history_m->glance_data_save($aag, $glance))
 			{

@@ -1128,7 +1128,6 @@ class Prize_m extends MY_Model
             
             // Calculate all statistics using the preserved settings
             $trends = $this->history_m->trend_history($drawings, $lottery->balls_drawn, $extra_included);
-            $repeats = $this->history_m->repeat_history($drawings, $lottery->balls_drawn, $extra_included);
             
             // Load drawings with extra draws for other calculations
             $drawings_with_extra = $this->history_m->load_history($table_name, $lottery_id, $range, $extra_draws);
@@ -1138,6 +1137,7 @@ class Prize_m extends MY_Model
                     'message' => 'Could not load draw history for the selected range'
                 );
             }
+            $repeats = $this->history_m->repeat_history($drawings_with_extra, $lottery->balls_drawn, $extra_included);
             
             $consecutives = $this->history_m->consecutive_history($drawings_with_extra, $lottery->balls_drawn, $extra_draws, $extra_included);
             $adjacents = $this->history_m->adjacents_history($drawings_with_extra, $lottery->balls_drawn);

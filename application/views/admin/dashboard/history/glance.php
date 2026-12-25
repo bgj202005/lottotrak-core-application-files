@@ -440,15 +440,17 @@ $b = 1;
 													$repeat_string = explode("|", $repeats);
 													$repeat_counts = explode(",", $repeat_string[0]); // These are number of repeats after a range. e.g. 0 = 75, 75 draws.
 													$repeat_tops = explode(",", $repeat_string[1]); // These are the top numbers that are known to repeat during a given range
+													$repeat_comparisons = max(0, $lottery->last_drawn['actual_count'] - 1);
 													$s = " ";
 													foreach ($repeat_counts as $c => $t) :
 														$repeaters = explode('=', $t);
 														if (!empty($repeaters[1])) :
 															$s .= '<strong>' . $repeaters[0] . '</strong> Repeaters in <strong>' . $repeaters[1] . "</strong> draws ("
-																. intval((($repeaters[1] / $lottery->last_drawn['actual_count']) * 100)) . "% of the time).<br />";
+																. intval((($repeaters[1] / $repeat_comparisons) * 100)) . "% of comparisons).<br />";
 														endif;
 													endforeach;
 													echo "<span style='display: inline'>" . $s . "</span>";
+													echo '<small class="text-muted d-block">Based on ' . $repeat_comparisons . ' consecutive-draw comparisons within the selected range. ' . (!empty($lottery->extra_included) ? 'Bonus balls included when present.' : 'Main numbers only.') . '</small>';
 													$s = '';
 													foreach ($repeat_tops as $c => $t) :
 														$tops = explode('=', $t);

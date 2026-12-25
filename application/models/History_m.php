@@ -32,8 +32,8 @@ class History_m extends MY_Model
                                     FROM (
                                     SELECT *
                                     FROM '.$tbl.$ex_d.    
-                                    ' ORDER BY draw_date DESC LIMIT '.$coverage.' 
-                                    ) as d ORDER BY d.draw_date ASC;'); // Utilized draw_date instead of id in case of deletion
+                                    ' ORDER BY draw_date DESC, id DESC LIMIT '.$coverage.'
+                                    ) as d ORDER BY d.draw_date ASC, d.id ASC;');
         $history = $query->result_array();
     return (!is_null($history) ? $history : FALSE); // Returns a false if the query did not return results    
     }
@@ -60,8 +60,8 @@ class History_m extends MY_Model
                                     FROM (
                                     SELECT *
                                     FROM '.$tbl.$ex_d.
-                                    ' ORDER BY draw_date DESC LIMIT '.$coverage.' OFFSET '.$offset.'
-                                    ) as d ORDER BY d.draw_date ASC;');
+                                    ' ORDER BY draw_date DESC, id DESC LIMIT '.$coverage.' OFFSET '.$offset.'
+                                    ) as d ORDER BY d.draw_date ASC, d.id ASC;');
         $history = $query->result_array();
         return (!is_null($history) && !empty($history)) ? $history : FALSE;
     }
@@ -229,51 +229,31 @@ class History_m extends MY_Model
     public function repeat_history($draws, $pick, $b_ex = FALSE)
     {
         $total = count($draws);
-        $next = array();                                                    // empty set for the top picks
-        $repeaters = $this->zeroed(new SplFixedArray($pick+1), $pick+1);    // include the zero repeaters
-        
-        foreach($draws as $count => $draw)
+        $next = array();
+        $slots = $pick + ($b_ex ? 2 : 1);
+        $repeaters = $this->zeroed(new SplFixedArray($slots), $slots);
+
+        for ($count = 0; $count < $total - 1; $count++)
         {
-            if(($total-1)!=$count)
+            $current = array();
+            $following = array();
+            for ($c = 1; $c <= $pick; $c++)
             {
-            $repeats = 0; 
-                for($c=1; $c<=$pick; $c++)                      // Interate the draw for changes from the previous draw and the next draw
-                {
-                    $n = 1;                                     // Compare with the next drawn numbers
-                    do
-                    {
-                        if($draw['ball'.$c]==$draws[$count+1]['ball'.$n])
-                        {
-                            $repeats++;
-                            $next[$draw['ball'.$c]] = ((!array_key_exists($draw['ball'.$c], $next)) ? 1 : $next[$draw['ball'.$c]]+1); // Add Key or Existing One?
-                        }
-                    $n++;
-                    }
-                    while($n<=$pick); 
-                }
-                if($b_ex&&$draw['extra']!=0) // Extra included in the Repeaters
-                {
-                    for($c=1; $c<=$pick; $c++)                      // Interate the draw for changes from the previous draw and the next draw
-                    {
-                        if($draw['extra']==$draws[$count+1]['ball'.$c])
-                        {
-                            $repeats++;
-                            $next[$draw['extra']] = (!array_key_exists($draw['extra'], $next) ? 1 : $next[$draw['extra']]+1); // Add Key or Existing One?
-                        }
-                        if($draw['ball'.$c]==$draws[$count+1]['extra'])
-                        {
-                            $repeats++;
-                            $next[$draw['ball'.$c]] = ((!array_key_exists($draw['ball'.$c], $next)) ? 1 : $next[$draw['ball'.$c]]+1); // Add Key or Existing One?
-                        }
-                    }
-                    if($draw['extra']==$draws[$count+1]['extra'])
-                    {
-                        $next[$draw['extra']] = (!array_key_exists($draw['extra'], $next) ? 1 : $next[$draw['extra']]+1); // Add Key or Existing One?   
-                    }
-                }
+                $current[(int) $draws[$count]['ball'.$c]] = TRUE;
+                $following[(int) $draws[$count + 1]['ball'.$c]] = TRUE;
             }
-            if($repeats!=0) $repeaters[$repeats] +=1;    // Count the number of repeaters for the next draw
-            else $repeaters[0] += 1;                     // If no repeats, do count the draws that did not have a repeat
+            if ($b_ex && !empty($draws[$count]['extra']))
+                $current[(int) $draws[$count]['extra']] = TRUE;
+            if ($b_ex && !empty($draws[$count + 1]['extra']))
+                $following[(int) $draws[$count + 1]['extra']] = TRUE;
+
+            $matches = array_intersect_key($current, $following);
+            $repeat_count = count($matches);
+            $repeaters[$repeat_count] = $repeaters[$repeat_count] + 1;
+            foreach ($matches as $number => $unused)
+            {
+                $next[$number] = isset($next[$number]) ? $next[$number] + 1 : 1;
+            }
         }
         $r_text = '';
         unset($draws);

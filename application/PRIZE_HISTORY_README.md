@@ -111,6 +111,12 @@ The Prize History is accessible through:
 
 ## Historic sums on History / At a Glance
 
+Repeating Numbers counts distinct numbers shared by each pair of consecutive
+selected draws. A range of N draws has N-1 comparisons; percentages use that
+comparison count. Extra Draw(s) Included controls which draws are compared, and
+Extra (Bonus) Ball Included adds each available bonus ball to its draw's numbers.
+Viewing the glance page refreshes any previously saved repeat totals.
+
 Run `https://localhost/lottotrak/admin/migrate` to apply migration
 `20261203120000_add_historic_sums_lottery_highlights.php` before opening the updated
 glance page. It adds nullable `historic_digit_sum` and `historic_sum` fields to
