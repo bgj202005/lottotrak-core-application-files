@@ -242,13 +242,15 @@ class History_m extends MY_Model
                 $current[(int) $draws[$count]['ball'.$c]] = TRUE;
                 $following[(int) $draws[$count + 1]['ball'.$c]] = TRUE;
             }
-            if ($b_ex && !empty($draws[$count]['extra']))
-                $current[(int) $draws[$count]['extra']] = TRUE;
-            if ($b_ex && !empty($draws[$count + 1]['extra']))
-                $following[(int) $draws[$count + 1]['extra']] = TRUE;
-
             $matches = array_intersect_key($current, $following);
             $repeat_count = count($matches);
+            if ($b_ex && !empty($draws[$count]['extra']) && !empty($draws[$count + 1]['extra'])
+                && (int) $draws[$count]['extra'] === (int) $draws[$count + 1]['extra'])
+            {
+                $repeat_count++;
+                $bonus = (int) $draws[$count + 1]['extra'];
+                $next[$bonus] = isset($next[$bonus]) ? $next[$bonus] + 1 : 1;
+            }
             $repeaters[$repeat_count] = $repeaters[$repeat_count] + 1;
             foreach ($matches as $number => $unused)
             {

@@ -111,10 +111,11 @@ The Prize History is accessible through:
 
 ## Historic sums on History / At a Glance
 
-Repeating Numbers counts distinct numbers shared by each pair of consecutive
-selected draws. A range of N draws has N-1 comparisons; percentages use that
-comparison count. Extra Draw(s) Included controls which draws are compared, and
-Extra (Bonus) Ball Included adds each available bonus ball to its draw's numbers.
+Repeating Numbers counts main-number matches between consecutive selected draws.
+A range of N draws has N-1 comparisons; percentages use that comparison count.
+Extra Draw(s) Included controls which draws are compared. Extra (Bonus) Ball
+Included adds one repeat when the current bonus matches the previous bonus;
+bonus-to-main and main-to-bonus matches do not count.
 Viewing the glance page refreshes any previously saved repeat totals.
 
 Run `https://localhost/lottotrak/admin/migrate` to apply migration

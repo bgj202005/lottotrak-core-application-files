@@ -450,7 +450,7 @@ $b = 1;
 														endif;
 													endforeach;
 													echo "<span style='display: inline'>" . $s . "</span>";
-													echo '<small class="text-muted d-block">Based on ' . $repeat_comparisons . ' consecutive-draw comparisons within the selected range. ' . (!empty($lottery->extra_included) ? 'Bonus balls included when present.' : 'Main numbers only.') . '</small>';
+													echo '<small class="text-muted d-block">Based on ' . $repeat_comparisons . ' consecutive-draw comparisons within the selected range. ' . (!empty($lottery->extra_included) ? 'The bonus ball counts if it matches the previous bonus ball.' : 'Main numbers only.') . '</small>';
 													$s = '';
 													foreach ($repeat_tops as $c => $t) :
 														$tops = explode('=', $t);
