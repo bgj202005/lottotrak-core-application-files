@@ -415,8 +415,7 @@ class DrawsPagination {
 			if (lotteryConfig.balls_drawn >= 8) ballsHtml += `<td class="datafont">${draw.ball8}${getBallSymbol('ball8', 8)}</td>`;
 			if (lotteryConfig.balls_drawn == 9) ballsHtml += `<td class="datafont">${draw.ball9}${getBallSymbol('ball9', 9)}</td>`;
 			
-			// Extra ball only shows trends, no repeaters (following synchronous logic)
-			if (lotteryConfig.extra_ball == 1) ballsHtml += `<td class="datafont">${draw.extra}${getTrend('extra')}</td>`;
+			if (lotteryConfig.extra_ball == 1) ballsHtml += `<td class="datafont">${draw.extra}${this.trend && draw.extra_repeater ? '<img src="<?= base_url(); ?>images/assets/repeat-icon.png" class="repeater">' : getTrend('extra')}</td>`;
 			
 			// H-W-C pattern column
 			ballsHtml += `<td class="datafont">${draw.hwc_pattern || '-'}</td>`;

@@ -279,7 +279,13 @@
 					</td>
 					<?php endif; ?>			
 					<?php if (intval($lottery->extra_ball)==1): ?><td class="datafont"><?=$draw->extra; 
-					if($trend&&($prev!==false)): echo $stat_method->trend($prev->extra, $curr->extra); endif;
+					if($trend&&($prev!==false)):
+						if (intval($curr->extra) > 0 && intval($curr->extra) == intval($prev->extra)):
+							echo $stat_method->icon_repeater();
+						else:
+							echo $stat_method->trend($prev->extra, $curr->extra);
+						endif;
+					endif;
 					endif; ?></td>				<?php
 				$_hwc_disp = '-';
 				if (!empty($hwc_lookup)) {

@@ -392,7 +392,10 @@ class Statistics extends Admin_Controller {
 		}
 		
 		// Load draws with pagination - use effective range for numbering and limiting
-		$draws = $this->lotteries_m->load_draws_paginated($tbl_name, $limit, $offset, $trend, $effective_range);
+		$display_limit = min($limit, $effective_range - $offset);
+		$fetch_limit = $display_limit;
+		if ($trend && $offset + $display_limit < $effective_range) $fetch_limit++;
+		$draws = $this->lotteries_m->load_draws_paginated($tbl_name, $fetch_limit, $offset, $trend, $effective_range);
 		
 		if (!$draws) {
 			$this->output->set_output(json_encode(['error' => 'Failed to load draws data']));
@@ -414,8 +417,10 @@ class Statistics extends Admin_Controller {
 			}
 		}
 		
-		foreach ($draws as $key => $draw) {
-			$next_draw = isset($draws[$key + 1]) ? $draws[$key + 1] : null;
+		$display_draws = array_slice($draws, 0, $display_limit);
+		foreach ($display_draws as $key => $draw) {
+			$next_draw = isset($display_draws[$key + 1]) ? $display_draws[$key + 1] : null;
+			$extra_previous_draw = isset($draws[$key + 1]) ? $draws[$key + 1] : null;
 			$repeaters = [];
 			
 			// Calculate repeaters if we have a next draw (independent of trend setting)
@@ -438,6 +443,9 @@ class Statistics extends Admin_Controller {
 				'repeat_decade' => $draw->repeat_decade,
 				'repeat_last' => $draw->repeat_last,
 				'repeaters' => $repeaters,
+				'extra_repeater' => $trend && intval($lottery->extra_ball) == 1
+					&& $extra_previous_draw !== null && intval($draw->extra) > 0
+					&& intval($draw->extra) == intval($extra_previous_draw->extra),
 				'trends' => []  // Initialize trends array
 			];
 			
