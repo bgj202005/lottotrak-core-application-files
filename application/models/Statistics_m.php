@@ -5438,7 +5438,107 @@ class Statistics_m extends MY_Model
 		}
 
 		unset($matrix);
-	}	/**
+	}
+
+	/**
+	 * Evaluate up to the selected number of draws against their preceding history.
+	 * The requested draw's directions are captured before it enters the window.
+	 */
+	public function friends_history($name, $max, $top, $bonus, $draws, $range, $result_range, $duple, $draw_id)
+	{
+		$range = (int) $range;
+		$result_range = (int) $result_range;
+		if ($range < 1 || $result_range < 1) {
+			throw new InvalidArgumentException('Friends history ranges must be positive.');
+		}
+
+		$columns = array('id');
+		for ($i = 1; $i <= $max; $i++) {
+			$columns[] = 'ball'.$i;
+		}
+		$columns[] = 'extra';
+		$columns[] = 'draw_date';
+		$where = $draws ? '' : ' WHERE extra <> "0"';
+		$sql = 'SELECT * FROM (SELECT '.implode(', ', $columns).' FROM `'.$name.'`'.$where
+			.' ORDER BY draw_date DESC, id DESC LIMIT '.($range + $result_range)
+			.') AS recent_draws ORDER BY draw_date ASC, id ASC';
+		$rows = $this->db->query($sql)->result_array();
+		if (count($rows) <= $range) {
+			return FALSE;
+		}
+		$totals = $this->create_friend_array();
+		$matrix = array();
+		$best_friends = array();
+		$directions = NULL;
+
+		foreach ($rows as $index => $row) {
+			if ($index >= $range) {
+				$friends = array();
+				$target = (int) $row['id'] === (int) $draw_id;
+				$balls = $target ? range(1, $top) : $this->friends_history_draw_balls($row, $max, $bonus, $duple);
+				foreach ($balls as $ball) {
+					if (!array_key_exists($ball, $best_friends)) {
+						$friend = !empty($matrix[$ball]) ? $this->duplicate_friends($matrix[$ball]) : NULL;
+						$best_friends[$ball] = $friend ? $friend['number'] : 0;
+					}
+					$friends[$ball] = $best_friends[$ball];
+				}
+				if ($target) {
+					$directions = array();
+					foreach ($friends as $ball => $friend) {
+						$mutual = $friend && isset($friends[$friend]) && $friends[$friend] == $ball;
+						$directions[] = ($mutual ? '<>' : '>').$friend;
+					}
+					$directions = implode(',', $directions);
+				}
+				$test_draw = $row;
+				unset($test_draw['id']);
+				$totals = $this->friends_hitcounts($totals, $friends, $test_draw, $bonus, $duple);
+				$this->friends_history_update_matrix($matrix, $best_friends, $rows[$index - $range], $max, $bonus, $duple, -1);
+			}
+			$this->friends_history_update_matrix($matrix, $best_friends, $row, $max, $bonus, $duple, 1);
+		}
+
+		if ($directions === NULL) {
+			return FALSE;
+		}
+		return array('totals' => $totals, 'directions' => $directions);
+	}
+
+	private function friends_history_draw_balls($row, $max, $bonus, $duple)
+	{
+		$balls = array();
+		for ($i = 1; $i <= $max; $i++) {
+			if (!empty($row['ball'.$i])) $balls[] = (int) $row['ball'.$i];
+		}
+		if ($bonus && !$duple && !empty($row['extra'])) $balls[] = (int) $row['extra'];
+		return $balls;
+	}
+
+	private function friends_history_update_matrix(&$matrix, &$best_friends, $row, $max, $bonus, $duple, $change)
+	{
+		$balls = $this->friends_history_draw_balls($row, $max, $bonus, $duple);
+		foreach ($balls as $ball) {
+			unset($best_friends[$ball]);
+			foreach ($balls as $friend) {
+				if ($ball === $friend) continue;
+				$date_key = ($friend < 10 ? '0'.$friend : $friend).'_draw_date';
+				if ($change > 0) {
+					if (!isset($matrix[$ball][$friend])) $matrix[$ball][$friend] = 0;
+					$matrix[$ball][$friend]++;
+					$matrix[$ball][$date_key] = $row['draw_date'];
+				} else {
+					$matrix[$ball][$friend]--;
+					if ($matrix[$ball][$friend] === 0) {
+						unset($matrix[$ball][$friend], $matrix[$ball][$date_key]);
+					}
+				}
+			}
+			if (empty($matrix[$ball])) unset($matrix[$ball]);
+		}
+	}
+
+	/**
 	* Return the non existent friends after the current draw
 	* @param	array	$list		Associative Array of non followers and the counts
 	* @param	integer	$bl			Current Ball examined with the nonfriends. 
@@ -5466,7 +5566,7 @@ class Statistics_m extends MY_Model
 		$log_count++;
 		
 		$original_count = count($rw) - 1; // -1 for draw_date
-		if(!$b) unset($rw['extra']); 	// No extra included in the hit count
+		if(!$b || $d) unset($rw['extra']); // Independent extras cannot form main-ball friendships
 		unset($rw['draw_date']);		// Don't include
 		
 		if($log_count <= 3) { // Log first 3 test draws

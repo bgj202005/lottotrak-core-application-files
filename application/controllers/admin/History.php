@@ -435,7 +435,7 @@ class History extends Admin_Controller {
 		// Check draw count for minimum range requirement
 		$draw_count = $this->lotteries_m->count_draws_db($this->data['lottery']->lottery_name);
 		if ($draw_count === FALSE) $draw_count = 0;
-		
+
 		// Get prediction_min_range (default to 100 if not set)
 		$prediction_min_range = isset($this->data['lottery']->prediction_min_range) && $this->data['lottery']->prediction_min_range > 0 
 			? intval($this->data['lottery']->prediction_min_range) 
@@ -1477,23 +1477,10 @@ class History extends Admin_Controller {
 		// Retrieve the lottery table name for the database
 		$tbl_name = $this->lotteries_m->lotto_table_convert($this->data['lottery']->lottery_name);
 		
-		// Check draw count for minimum range requirement
-		$draw_count = $this->lotteries_m->count_draws_db($this->data['lottery']->lottery_name);
-		if ($draw_count === FALSE) $draw_count = 0;
-		
 		// Get prediction_min_range (default to 100 if not set)
 		$prediction_min_range = isset($this->data['lottery']->prediction_min_range) && $this->data['lottery']->prediction_min_range > 0 
 			? intval($this->data['lottery']->prediction_min_range) 
 			: 100;
-		
-		// Calculate required draws based on prediction range
-		$required_draws = $prediction_min_range * 2;
-		
-		// Check if minimum draw requirement is met
-		if ($draw_count < $required_draws) {
-			$this->session->set_flashdata('message', 'The minimum of ' . $required_draws . ' draws has NOT BEEN MET for Friends calculations. Please add more draw data to this lottery.');
-			redirect('admin/history');
-		}
 		
 		// Check if friends data has been calculated
 		$friends = $this->statistics_m->friends_exists($id);
@@ -1503,24 +1490,35 @@ class History extends Admin_Controller {
 			$this->session->set_flashdata('message', 'Friends data needs to be calculated. Please go to Statistics page and check the ReCalc checkbox for this lottery.');
 			redirect('admin/history');
 		}
+
+		if (!$this->lotteries_m->lotto_table_exists($tbl_name)) {
+			$this->session->set_flashdata('message', 'There are no friendship prize details. Calculate the Friends at the Lottery Profile Statistics, Recalc Checkbox');
+			redirect('admin/history');
+		}
+		$range = (int) $friends['range'];
+		if ($range < 1) {
+			$this->session->set_flashdata('message', 'The saved Friends draw range is invalid. Please recalculate Friends statistics.');
+			redirect('admin/history');
+			return;
+		}
+		$required_draws = $prediction_min_range * 2;
+		$draw_count = $this->lotteries_m->qualifying_draw_count($tbl_name, !empty($friends['extra_draws']));
+		if ($draw_count < $required_draws) {
+			$this->session->set_flashdata('message', 'Friend Wins requires '.$required_draws.' qualifying draws: '.$prediction_min_range.' to establish friendships and '.$prediction_min_range.' to evaluate. Currently there are '.$draw_count.'. Add more draws or select a smaller Prediction Start Range in the lottery profile.');
+			redirect('admin/history');
+			return;
+		}
 		
 		$last_drawn = $this->lotteries_m->last_draw_db($tbl_name);
 		$ld = $last_drawn->draw_date;				// Return last draw date
 		$day = $this->lotteries_m->return_day($ld);	// Returns the day of draw, Saturday, Sunday, etc.
 		$this->data['lottery']->next_draw_date = $this->lotteries_m->next_date($this->data['lottery'], $day, $ld);
-		// Check to see if the actual table exists in the db?
-		if (!$this->lotteries_m->lotto_table_exists($tbl_name))
-		{
-			$this->session->set_flashdata('message', 'There are no friendship prize details. Calculate the Friends at the Lottery Profile Statistics, Recalc Checkbox');
-			redirect('admin/history');
-		}
 		$this->data['lottery']->last_drawn = (array) $this->lotteries_m->last_draw_db($tbl_name);	// Retrieve the last drawn numbers and draw date
 
 		if(!is_null($friends)&&(!is_null($nonfriends)))
 		{
 			$this->data['lottery']->extra_included = $friends['extra_included'];
 			$this->data['lottery']->extra_draws = $friends['extra_draws'];
-			$range = $friends['range'];
 			// 4. Extract the friends string into the array counter parts
 			$next_draw = explode(",", $friends['lottery_friends']); // DB or ??
 			$nonfriends_draw = explode("|", $nonfriends['lottery_nonfriends']); // DB
@@ -1537,15 +1535,9 @@ class History extends Admin_Controller {
 				$this->data['lottery']->nonfriends['ball'.$b] = $nonfriends_draw[$b-1];  // Array is zero based
 				$b++;
 			}
-			// Friendship Occurrences + Friendship Directions tables use the CURRENT post-recalc
-			// wins data — the same source as the tab panels — so clicking ball N and reading
-			// the table always agree.
+			// Current directions still describe the separately selected friends range.
 			if (!empty($friends['wins'])) {
 				$cur = explode("|", $friends['wins']);
-				$cur_dir = explode(",", $cur[0]);
-				$this->data['lottery']->friend['nofriends'] = $cur_dir[0];
-				$this->data['lottery']->friend['1-way']     = $cur_dir[1];
-				$this->data['lottery']->friend['2-way']     = $cur_dir[2];
 				if (isset($cur[1])) {
 					$cur_ball_dirs = explode(',', $cur[1]);
 					foreach ($cur_ball_dirs as $idx => $dir) {
@@ -1556,27 +1548,23 @@ class History extends Admin_Controller {
 				$this->session->set_flashdata('message', 'There is no win information associated with this lottery. Select Lottery Profile Statistics in dropdown, Recalc Checkbox');
 				redirect('admin/history');
 			}
-			// Previous Draw Friends panel uses prev_wins (pre-draw state), keyed by
-			// prev_draw_id.  Recomputed automatically whenever the last draw changes.
-			$current_draw_id = (int)$this->data['lottery']->last_drawn['id'];
-			$cached_draw_id  = (isset($friends['prev_draw_id']) && $friends['prev_draw_id'] !== null)
-			                   ? (int)$friends['prev_draw_id'] : -1;
-			if (!empty($friends['prev_wins']) && $cached_draw_id === $current_draw_id) {
-				$wins_source = $friends['prev_wins'];
-			} else {
-				$wins_source = $this->statistics_m->friends_prev_snapshot($id, $friends, $this->data['lottery'], $tbl_name);
-				if (empty($wins_source)) {
-					$wins_source = $friends['wins']; // Fallback: not enough draws for prev computation
-				}
+			$history = $this->statistics_m->friends_history(
+				$tbl_name, (int) $this->data['lottery']->balls_drawn,
+				(int) $this->data['lottery']->maximum_ball, $friends['extra_included'],
+				$friends['extra_draws'], $prediction_min_range, $range,
+				(bool) $this->data['lottery']->duplicate_extra_ball,
+				(int) $this->data['lottery']->last_drawn['id']
+			);
+			if ($history === FALSE) {
+				$this->session->set_flashdata('message', 'Unable to calculate previous draw friendships for the configured Prediction Start Range.');
+				redirect('admin/history');
+				return;
 			}
-			if (isset($wins_source) && !empty($wins_source)) {
-				$wins = explode("|", $wins_source);
-				if (isset($wins[1])) {
-					$ball_friend = explode(',', $wins[1]);
-					foreach ($ball_friend as $friend => $direct) {
-						$this->data['lottery']->friend['ball_friend'.($friend+1)] = $direct;
-					}
-				}
+			foreach ($history['totals'] as $type => $total) {
+				$this->data['lottery']->friend[$type] = $total;
+			}
+			foreach (explode(',', $history['directions']) as $friend => $direct) {
+				$this->data['lottery']->friend['ball_friend'.($friend+1)] = $direct;
 			}
 		}
 		else
@@ -1585,6 +1573,8 @@ class History extends Admin_Controller {
 			redirect('admin/history');
 		}
 		$this->data['lottery']->last_drawn['range'] = $range;
+		$this->data['lottery']->friend_history_range = $prediction_min_range;
+		$this->data['lottery']->friend_history_count = array_sum($history['totals']);
 		$this->data['current'] = $this->uri->segment(2); // Sets the Admins Menu Highlighted
 		$this->session->set_userdata('uri', 'admin/'.$this->data['current'].'/friends'.($id ? '/'.$id : ''));
 		$this->data['maintenance'] = $this->maintenance_m->maintenance_check();

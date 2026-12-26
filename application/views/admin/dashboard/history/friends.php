@@ -180,7 +180,7 @@
 									<div class="col-md-6">
 										<div class="bg-white card followers mb-4 shadow-sm">
 											<div class="p-4">
-												<h4 class="mb-1">Draw Range: <?=$lottery->last_drawn['range'];?> Draws</h4>
+												<h4 class="mb-1">Current Friends Draw Range: <?=$lottery->last_drawn['range'];?> Draws</h4>
 											</div>
 										</div>
 										<div class="bg-white card followers mb-4 shadow-sm">
@@ -252,7 +252,7 @@
 									<table class="table friendtype">
 										<thead>
 											<tr>
-												<th class="text-center" colspan="2">Friendship Occurrences</th>
+												<th class="text-center" colspan="2">Friendship Occurrences (<?=$lottery->friend_history_count;?> Draws)</th>
 											</tr>
 											<tr>
 												<th class="text-center">Draws</th>
@@ -270,6 +270,13 @@
 											echo "<td class='text-center'>2-Way Friends</td></tr>"; ?>
 										</tbody>
 									</table>
+									<?php if ($lottery->friend_history_count < $lottery->last_drawn['range']): ?>
+									<p class="w-100 text-center text-muted small">
+										The first <?=$lottery->friend_history_range;?> qualifying draws establish the initial friendships and are not counted.
+										Draws <?=$lottery->friend_history_range + 1;?> to <?=$lottery->friend_history_range + $lottery->friend_history_count;?>
+										are classified using the preceding <?=$lottery->friend_history_range;?> draws, with the window rolling forward after each draw.
+									</p>
+									<?php endif; ?>
 								
 									<!-- <table class="table nonfriendtype">
 										<thead>
@@ -356,7 +363,7 @@
 						// Only include the extra ball when it shares the same pool as main balls.
 						// For duplicate_extra_ball lotteries the extra ball is independent and
 						// has no meaningful friendship relationship with the main balls.
-						if ($lottery->extra_ball && !$lottery->duplicate_extra_ball && isset($lottery->last_drawn['extra']) && $lottery->last_drawn['extra'] > 0) {
+						if ($lottery->extra_ball && $lottery->extra_included && !$lottery->duplicate_extra_ball && isset($lottery->last_drawn['extra']) && $lottery->last_drawn['extra'] > 0) {
 							$drawn_balls_list[] = array('num' => (int)$lottery->last_drawn['extra'], 'is_extra' => true);
 						}
 						// Build a flat array of just the drawn ball numbers for easy lookup
@@ -370,7 +377,7 @@
 								</span>
 							</h4>
 							<p class="text-muted mb-3" style="font-size:0.9em;">
-								Each drawn ball is highlighted based on its friendship type with its closest friend number.
+								Each drawn ball is compared with friendships from the <?=$lottery->friend_history_range;?> qualifying draws before this draw.
 							</p>
 							<div style="display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-bottom:20px;">
 								<?php foreach($drawn_balls_list as $dball):
@@ -428,7 +435,7 @@
 								<span class="friends-legend-dot" style="background:#FFD700; border:2px solid #b8860b;"></span>Gold = 2-Way Friend &nbsp;&nbsp;
 								<span class="friends-legend-dot" style="background:#1565C0; border:2px solid #0d47a1;"></span>Blue = 1-Way Friend &nbsp;&nbsp;
 								<span class="friends-legend-dot" style="background:#6c757d; border:2px solid #495057;"></span>Grey = No Friends
-								<?php if($lottery->extra_ball && !$lottery->duplicate_extra_ball): ?>
+								<?php if($lottery->extra_ball && $lottery->extra_included && !$lottery->duplicate_extra_ball): ?>
 								&nbsp;&nbsp; <em>(Dashed border = Bonus/Extra Ball)</em>
 								<?php endif; ?>
 							</div>
@@ -438,13 +445,13 @@
 						<div style="margin: 20px; padding: 15px 20px; background-color: #fff8e1; border-left: 4px solid #ffc107; border-radius: 4px;">
 							<strong>How to Read This Page:</strong>
 							<ul class="mb-0 mt-2">
-								<li><strong>Friendship Directions Tab:</strong> Shows the closest friend ball for each ball number (1 to <?=$max;?>) and the direction of friendship.</li>
-								<li><strong>Friendship Occurrences Table:</strong> Counts how many draws had No Friends, 1-Way Friends, or 2-Way Friends drawn together.</li>
+								<li><strong>Friendship Directions Tab:</strong> Shows current closest friends over the selected Draw Range.</li>
+								<li><strong>Friendship Occurrences Table:</strong> Classifies up to the selected <?=$lottery->last_drawn['range'];?> qualifying draws, using the preceding <?=$lottery->friend_history_range;?> draws for each. The prior-history range is set by Prediction Start Range in the lottery profile.</li>
 								<li><strong>2-Way Friend <span class="friends-legend-dot" style="background:#FFD700; border:2px solid #b8860b; width:12px; height:12px;"></span>:</strong> Both balls consider each other close friends &mdash; a mutual pairing over the range.</li>
 								<li><strong>1-Way Friend <span class="friends-legend-dot" style="background:#1565C0; border:2px solid #0d47a1; width:12px; height:12px;"></span>:</strong> One ball considers the other a close friend, but not vice versa.</li>
 								<li><strong>No Friends <span class="friends-legend-dot" style="background:#6c757d; border:2px solid #495057; width:12px; height:12px;"></span>:</strong> No close friendship pairing found for this ball over the draw range.</li>
 								<li><strong>Previous Draw Friends Section:</strong> Shows the friendship type for each ball drawn on <?=date("l, F j, Y", strtotime(str_replace('/', '-', $lottery->last_drawn['draw_date'])));?> — no clicking required.</li>
-								<?php if($lottery->extra_ball && !$lottery->duplicate_extra_ball): ?>
+								<?php if($lottery->extra_ball && $lottery->extra_included && !$lottery->duplicate_extra_ball): ?>
 								<li><strong>Dashed border:</strong> Indicates the Bonus/Extra Ball.</li>
 								<?php endif; ?>
 							</ul>
