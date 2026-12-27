@@ -534,64 +534,73 @@ class Predictions_m extends MY_Model
     }
     
     /**
-     * Retrieves the friendship counts from the wins field and returns them sorted by largest occurrence first.
+     * Calculates friendship counts using the same rolling history as Friend Wins.
      *
      * @param int $lottery_id The ID of the lottery.
      * @return array An array of friendship options with counts, sorted by largest occurrence first.
      */
     public function get_friends_dropdown_options($lottery_id)
     {
-        $this->db->select('wins');
-        $this->db->from('lottery_friends');
-        $this->db->where('lottery_id', $lottery_id);
-        $result = $this->db->get()->row_array();
-        
-        $options = ['all' => 'ALL'];
-        
-        if ($result && !empty($result['wins'])) {
-            // Parse the wins field: "0,2121,259|..."
-            $wins_parts = explode('|', $result['wins']);
-            if (!empty($wins_parts[0])) {
-                $counts = explode(',', $wins_parts[0]);
-                
-                if (count($counts) >= 3) {
-                    $friendship_data = [
-                        'none' => ['count' => (int)$counts[0], 'label' => 'No Friends'],
-                        '1' => ['count' => (int)$counts[1], 'label' => '1-Way Friend'],
-                        '2' => ['count' => (int)$counts[2], 'label' => '2-Way Friends']
-                    ];
-                    
-                    // Sort by count (largest first)
-                    uasort($friendship_data, function($a, $b) {
-                        return $b['count'] - $a['count'];
-                    });
-                    
-                    // Build options array sorted by largest occurrence first
-                    foreach ($friendship_data as $key => $data) {
-                        if ($data['count'] > 0) { // Only include non-zero counts
-                            $options[$key] = $data['label'] . ' (' . $data['count'] . ')';
-                        }
+        $this->load->model('lotteries_m');
+        $this->load->model('statistics_m');
+        $lottery = $this->lotteries_m->get($lottery_id);
+        $friends = $this->statistics_m->friends_exists($lottery_id);
+        $history = FALSE;
+        $reason = 'friendship data is missing or invalid';
+
+        if ($lottery && !empty($friends['lottery_friends']) && !empty($friends['range'])
+            && (int) $friends['range'] > 0 && isset($friends['extra_included'], $friends['extra_draws'])) {
+            $table = $this->lotteries_m->lotto_table_convert($lottery->lottery_name);
+            $start_range = isset($lottery->prediction_min_range) && (int) $lottery->prediction_min_range > 0
+                ? (int) $lottery->prediction_min_range : 100;
+            if ($this->lotteries_m->lotto_table_exists($table)) {
+                $draw_count = $this->lotteries_m->qualifying_draw_count($table, !empty($friends['extra_draws']));
+                if ($draw_count >= $start_range * 2) {
+                    $last_draw = $this->lotteries_m->last_draw_db($table);
+                    if (is_object($last_draw) && isset($last_draw->id)) {
+                        $history = $this->statistics_m->friends_history(
+                            $table, (int) $lottery->balls_drawn, (int) $lottery->maximum_ball,
+                            $friends['extra_included'], $friends['extra_draws'], $start_range,
+                            (int) $friends['range'], (bool) $lottery->duplicate_extra_ball,
+                            (int) $last_draw->id
+                        );
+                        $reason = 'the previous draw could not be classified';
+                    } else {
+                        $reason = 'the latest qualifying draw was not found';
                     }
-                    
-                    // Also add any zero counts at the end
-                    foreach ($friendship_data as $key => $data) {
-                        if ($data['count'] == 0) {
-                            $options[$key] = $data['label'] . ' (' . $data['count'] . ')';
-                        }
-                    }
-                    
-                    return $options;
+                } else {
+                    $reason = 'there are not enough qualifying draws for the Prediction Start Range';
                 }
+            } else {
+                $reason = 'the draw table does not exist';
             }
         }
-        
-        // Fallback to default options if no wins data found
-        return [
-            'all' => 'ALL',
-            'none' => '0 Friends',
-            '1' => '1-Way',
-            '2' => '2-Way'
+
+        if ($history === FALSE) {
+            log_message('warning', "Friendship counts unavailable for lottery_id={$lottery_id}: {$reason}");
+            return [
+                'all' => 'ALL (friendship counts unavailable)',
+                'none' => 'No Friends (counts unavailable)',
+                '1' => '1-Way Friend (counts unavailable)',
+                '2' => '2-Way Friends (counts unavailable)'
+            ];
+        }
+
+        $counts = $history['totals'];
+        $friendship_data = [
+            'none' => ['count' => (int) $counts['nofriends'], 'label' => 'No Friends'],
+            '1' => ['count' => (int) $counts['1-way'], 'label' => '1-Way Friend'],
+            '2' => ['count' => (int) $counts['2-way'], 'label' => '2-Way Friends']
         ];
+        uasort($friendship_data, function($a, $b) {
+            return $b['count'] - $a['count'];
+        });
+
+        $options = ['all' => 'ALL'];
+        foreach ($friendship_data as $key => $data) {
+            $options[$key] = $data['label'] . ' (' . $data['count'] . ')';
+        }
+        return $options;
     }
 	/**
 	 * Retrieves and parses the h_w_c_range field for a lottery.
