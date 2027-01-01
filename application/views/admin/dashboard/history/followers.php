@@ -1363,10 +1363,10 @@ elseif($is_extra):
 								<?php if($followers_win_stats['lastdate']): ?>
 									<strong>Last Draw Date:</strong> <?php echo date('l F j, Y', strtotime($followers_win_stats['lastdate'])); ?> (<?php echo $draw_count; ?> draw<?php echo $draw_count != 1 ? 's' : ''; ?>)
 								<?php else: ?>
-									<strong>Last Draw Date:</strong> None yet
+									<strong>Last Draw Date:</strong> To Be Determined (0 draws)
 								<?php endif; ?>
 							<?php else: ?>
-								<strong>Start Date:</strong> <?php echo date('l F j, Y', strtotime($lottery->next_draw_date)); ?> &nbsp;|&nbsp; <strong>Last Draw Date:</strong> None yet
+								<strong>Start Date:</strong> <?php echo date('l F j, Y', strtotime($lottery->next_draw_date)); ?> &nbsp;|&nbsp; <strong>Last Draw Date:</strong> To Be Determined (0 draws)
 							<?php endif; ?>
 						</div>
 						<div class="table-responsive" style="overflow-x: auto;">

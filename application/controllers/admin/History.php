@@ -2364,6 +2364,20 @@ class History extends Admin_Controller {
 	}
 	
 	/**
+	 * Start date for reset win records: the next draw that has not happened yet.
+	 * The check_and_update_*_wins() methods ignore any draw before this date.
+	 */
+	private function _win_start_date($lottery)
+	{
+		$tbl_name = $this->lotteries_m->lotto_table_convert($lottery->lottery_name);
+		$last_drawn = $this->lotteries_m->last_draw_db($tbl_name);
+		if (!is_object($last_drawn)) {
+			throw new Exception('No draws found for this lottery');
+		}
+		return $this->lotteries_m->upcoming_draw_date($lottery, $last_drawn->draw_date);
+	}
+	
+	/**
 	 * Reset H-W-C win statistics
 	 * 
 	 * @return JSON response
@@ -2387,18 +2401,9 @@ class History extends Admin_Controller {
 				return;
 			}
 			
-			$tbl_name = $this->lotteries_m->lotto_table_convert($lottery->lottery_name);
-			$last_drawn = $this->lotteries_m->last_draw_db($tbl_name);
-			$ld = $last_drawn->draw_date;
-			$day = $this->lotteries_m->return_day($ld);
-			$next_draw_date = $this->lotteries_m->next_date($lottery, $day, $ld);
-			
-			// Convert to MySQL DATE format (Y-m-d)
-			$next_draw_date_sql = date('Y-m-d', strtotime($next_draw_date));
-			
 			// Reset all win statistics fields
 			$data = array(
-				'startdate' => $next_draw_date_sql,
+				'startdate' => $this->_win_start_date($lottery),
 				'lastdate' => NULL,
 				'extra' => 0,
 				'1_win' => 0, '1_win_extra' => 0,
@@ -2453,23 +2458,15 @@ class History extends Admin_Controller {
 				return;
 			}
 			
-			$tbl_name = $this->lotteries_m->lotto_table_convert($lottery->lottery_name);
-			$last_drawn = $this->lotteries_m->last_draw_db($tbl_name);
-			$ld = $last_drawn->draw_date;
-			$day = $this->lotteries_m->return_day($ld);
-			$next_draw_date = $this->lotteries_m->next_date($lottery, $day, $ld);
-			
-			// Convert to MySQL DATE format (Y-m-d)
-			$next_draw_date_sql = date('Y-m-d', strtotime($next_draw_date));
-			
 			// Reset all win statistics fields
-			// startdate is set to NULL and will be populated when first draw is processed
 		// ALSO clear prev_* fields so they'll be repopulated on next Calculate/Recalc
 		$data = array(
-			'startdate' => NULL,
+			'startdate' => $this->_win_start_date($lottery),
 			'lastdate' => NULL,
 			'prev_lottery_followers' => NULL,
 			'prev_draw_id' => NULL,
+				'extra' => 0,
+				'1_win' => 0, '1_win_extra' => 0,
 				'2_win' => 0, '2_win_extra' => 0,
 				'3_win' => 0, '3_win_extra' => 0,
 				'4_win' => 0, '4_win_extra' => 0,
@@ -2524,19 +2521,9 @@ class History extends Admin_Controller {
 				return;
 			}
 			
-			$tbl_name = $this->lotteries_m->lotto_table_convert($lottery->lottery_name);
-			$last_drawn = $this->lotteries_m->last_draw_db($tbl_name);
-			$ld = $last_drawn->draw_date;
-			$day = $this->lotteries_m->return_day($ld);
-			$next_draw_date = $this->lotteries_m->next_date($lottery, $day, $ld);
-			
-			// Convert to MySQL DATE format (Y-m-d)
-			$next_draw_date_sql = date('Y-m-d', strtotime($next_draw_date));
-			
 			// Reset all win statistics fields
-			// startdate is set to NULL and will be populated when first draw is processed
 			$data = array(
-				'startdate' => NULL,
+				'startdate' => $this->_win_start_date($lottery),
 				'lastdate' => NULL,
 				'extra' => 0,
 				'1_win' => 0, '1_win_extra' => 0,
@@ -2584,10 +2571,15 @@ class History extends Admin_Controller {
 		}
 		
 		try {
+			$lottery = $this->lotteries_m->get($lottery_id);
+			if(!$lottery) {
+				echo json_encode(array('success' => false, 'message' => 'Lottery not found'));
+				return;
+			}
+			
 			// Reset all win statistics fields for all 3 tables
-			// startdate is set to NULL and will be populated when first draw is processed
 			$data = array(
-				'startdate' => NULL,
+				'startdate' => $this->_win_start_date($lottery),
 				'lastdate' => NULL,
 				'extra' => 0,
 				'1_win' => 0, '1_win_extra' => 0,

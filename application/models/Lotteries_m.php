@@ -880,6 +880,27 @@ class Lotteries_m extends MY_Model
 		}
 		return date('D M d, Y', strtotime($last_draw.' + '.$offset.' days')); // Returns, for example, Thursday 23rd April 2020
 	}
+
+	/**
+	* Returns the first scheduled draw date after the last imported draw that is today or later.
+	* Unlike next_date(), draw dates that have passed without being imported are skipped.
+	*
+	* @param	object	$days		Data object of set days of week
+	* @param 	string	$last_draw	Last imported draw date
+	* @param 	string	$today		Defaults to the current date
+	* @return   string	Upcoming Draw Date (Y-m-d)
+	*/
+	public function upcoming_draw_date($days, $last_draw, $today = NULL)
+	{
+		$today = is_null($today) ? date('Y-m-d') : $today;
+		$date = $last_draw;
+		do
+		{
+			$date = date('Y-m-d', strtotime($this->next_date($days, $this->return_day($date), $date)));
+		}
+		while ($date < $today);
+		return $date;
+	}
 	
 	/** 
 	* Load Draws with Draw Number (Original method - kept for backwards compatibility)

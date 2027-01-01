@@ -6609,6 +6609,11 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 			}
 		}
 		
+		// Ignore draws before the start date (set by Reset Win Records)
+		if (!empty($hwc['startdate']) && $latest_draw->draw_date < $hwc['startdate']) {
+			return TRUE;
+		}
+		
 		// Check if we've already processed this draw
 		if (!empty($hwc['lastdate']) && $hwc['lastdate'] === $latest_draw->draw_date) {
 			// Already processed this draw, don't increment counters again
@@ -6763,6 +6768,11 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 			return FALSE;
 		}
 		
+		// Ignore draws before the start date (set by Reset Win Records)
+		if (!empty($followers['startdate']) && $latest_draw->draw_date < $followers['startdate']) {
+			return TRUE;
+		}
+		
 		// Check if we've already processed this draw
 		if (!empty($followers['lastdate']) && $followers['lastdate'] === $latest_draw->draw_date) {
 			// Already processed this draw, don't increment counters again
@@ -6909,6 +6919,11 @@ public function hwc_DrawBeforeLast($lotto_tbl)
 		$hwcf = $query->row_array();
 		if (empty($hwcf)) {
 			return FALSE;
+		}
+		
+		// Ignore draws before the start date (set by Reset Win Records)
+		if (!empty($hwcf['startdate']) && $latest_draw->draw_date < $hwcf['startdate']) {
+			return TRUE;
 		}
 		
 		// Check if we've already processed this draw

@@ -100,7 +100,7 @@ function redirect(url) {
 
 // Reset All Win Statistics (H-W-C, Followers, H-W-C+Followers)
 function resetAllWinStats(lotteryId) {
-	if(confirm('WARNING: This will clear all prediction win records (H-W-C, Followers, and H-W-C + Followers) and reset the statistics.\n\nThe start date will be set when the next draw is imported.\n\nAre you sure you want to continue?')) {
+	if(confirm('WARNING: This will clear all prediction win records (H-W-C, Followers, and H-W-C + Followers) and reset the statistics.\n\nThe start date will be set to the next draw date that has not happened yet.\n\nAre you sure you want to continue?')) {
 		$.ajax({
 			url: '<?php echo site_url("admin/history/reset_all_win_stats"); ?>',
 			type: 'POST',
